@@ -10,40 +10,84 @@ const ROLE_MAP = {
   assistant: ASST,
 };
 
-// Field marker mapping untuk JSONL kustom: $.s=system, $.u=user, $.a=assistant
-const MARKER_ROLE_MAP = {
-  s: SYS,
-  u: USER,
-  a: ASST,
-};
+// Marker kustom di dalam string content: $.s=system, $.u=user, $.a=assistant.
+// Marker ini tidak bergantung pada nama field — bisa ada di mana saja dalam nilai string.
+const MARKER_PATTERN = /\$\.[sua]/g;
 
-// Deteksi apakah baris JSONL menggunakan field marker kustom ($.s, $.u, $.a).
+// Deteksi apakah objek JSONL mengandung marker kustom di dalam string ($.s, $.u, $.a).
 function hasCustomMarkers(obj) {
-  return obj != null && typeof obj === 'object' && ('s' in obj || 'u' in obj || 'a' in obj);
+  if (obj == null || typeof obj !== 'object') return false;
+  for (const v of Object.values(obj)) {
+    if (typeof v === 'string' && MARKER_PATTERN.test(v)) return true;
+    if (Array.isArray(v)) {
+      MARKER_PATTERN.lastIndex = 0;
+      for (const item of v) {
+        if (typeof item === 'string' && MARKER_PATTERN.test(item)) return true;
+      }
+    }
+  }
+  return false;
 }
 
-// Bangun messages dari field marker kustom. Mendeteksi multi-turn berdasarkan jumlah marker.
+// Ekstrak marker dari string content.
+// Mengembalikan array {role, content} berdasarkan urutan marker dalam string.
+// Contoh: "$.u halo $.a balas" → [{role:'user', content:'halo'}, {role:'assistant', content:'balas'}]
+function extractMarkersFromString(str) {
+  const markers = [];
+  const parts = str.split(/(\$\.[sua]\s*)/);
+  
+  let currentRole = null;
+  let currentContent = '';
+  
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    const markerMatch = part.match(/^\$\.([sua])\s*$/);
+    
+    if (markerMatch) {
+      // Simpan content sebelumnya jika ada role aktif
+      if (currentRole && currentContent.trim().length > 0) {
+        markers.push({ role: currentRole, content: currentContent.trim() });
+      }
+      currentRole = markerMatch[1] === 's' ? 'system' : markerMatch[1] === 'u' ? 'user' : 'assistant';
+      currentContent = '';
+    } else {
+      if (currentContent.length > 0 || part.trim().length > 0) {
+        currentContent += part;
+      }
+    }
+  }
+  
+  // Simpan content terakhir
+  if (currentRole && currentContent.trim().length > 0) {
+    markers.push({ role: currentRole, content: currentContent.trim() });
+  }
+  
+  return markers;
+}
+
+// Bangun messages dari marker kustom di dalam string content.
+// Tidak bergantung pada nama field — marker di dalam string menentukan role.
 function buildMessagesFromMarkers(obj) {
   const messages = [];
-  // Urutan prioritas: system (s) -> user (u) -> assistant (a)
-  // Multi-turn: jika ada beberapa pasangan u/a, buat percakapan berulang.
-  const userTurns = Array.isArray(obj.u) ? obj.u : (obj.u != null ? [obj.u] : []);
-  const assistantTurns = Array.isArray(obj.a) ? obj.a : (obj.a != null ? [obj.a] : []);
-  const systemPrompt = obj.s != null ? String(obj.s) : null;
   
-  if (systemPrompt) {
-    messages.push({ role: 'system', content: systemPrompt });
+  for (const v of Object.values(obj)) {
+    if (typeof v === 'string') {
+      const found = extractMarkersFromString(v);
+      for (const m of found) {
+        messages.push({ role: m.role, content: m.content });
+      }
+    } else if (Array.isArray(v)) {
+      for (const item of v) {
+        if (typeof item === 'string') {
+          const found = extractMarkersFromString(item);
+          for (const m of found) {
+            messages.push({ role: m.role, content: m.content });
+          }
+        }
+      }
+    }
   }
   
-  const maxTurns = Math.max(userTurns.length, assistantTurns.length);
-  for (let i = 0; i < maxTurns; i++) {
-    if (userTurns[i] != null) {
-      messages.push({ role: 'user', content: String(userTurns[i]) });
-    }
-    if (assistantTurns[i] != null) {
-      messages.push({ role: 'assistant', content: String(assistantTurns[i]) });
-    }
-  }
   return messages;
 }
 
@@ -217,7 +261,10 @@ function encodeJsonlRecord(obj, tokenizer, schema, lossOn) {
 }
 
 // Bangun messages dari pasangan prompt/response dll.
+// Jika ada marker kustom ($.s, $.u, $.a) di dalam string, gunakan marker tersebut.
 function buildMessagesFromPairs(obj) {
+  // Jika ada marker kustom di dalam string, prioritas ke buildMessagesFromMarkers.
+  if (hasCustomMarkers(obj)) return buildMessagesFromMarkers(obj);
   const messages = [];
   const sys = obj.system || obj.instruction;
   if (sys) messages.push({ role: 'system', content: String(sys) });

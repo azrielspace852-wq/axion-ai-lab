@@ -13,7 +13,7 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 - **Deteksi file biner/media**: File dengan ekstensi `.jpg`, `.png`, `.mp3`, `.mp4`, `.pdf`, `.zip`, `.bin`, dan lainnya terdeteksi otomatis. Jika ditemukan dan `multimodal: false`, training ditolak dengan pesan error yang jelas.
 - **Konfirmasi sebelum training**: Saat menjalankan `train`, CLI menampilkan daftar file dataset dan meminta konfirmasi pengguna (`[y/N]`). Gunakan flag `--force` untuk melewati konfirmasi.
 - **Streaming untuk file besar**: `parseDatasetStreaming()` membaca file di atas 100 MB secara bertahap (line-by-line) agar tidak memenuhi memori Node.js.
-- **Marker kustom JSONL**: Struktur JSONL bebas dengan tanda pengenal `$.s` (system), `$.u` (user), `$.a` (assistant). Pengguna bebas menamai field dan menyusun struktur JSONL.
+- **Marker kustom di dalam string JSONL**: Tanda pengenal `$.s` (system), `$.u` (user), `$.a` (assistant) ditempatkan **di dalam string content** (bukan nama field). Struktur JSONL bebas — pengguna bebas menamai field apa pun. Sistem mendeteksi marker di mana saja dalam nilai string.
 - **Deteksi percakapan multi-turn**: Menghitung jumlah tanda pengenal pada setiap baris JSONL untuk mendeteksi percakapan multi-turn.
 - **Flag baru `predict`**: `--loop` untuk chat interaktif, `--system` untuk system prompt, `--top-k`, `--top-p`, `--stop` untuk sampling.
 - **Flag baru `train`**: `--resume` untuk melanjutkan dari checkpoint, `--eval-only` untuk evaluasi saja.
