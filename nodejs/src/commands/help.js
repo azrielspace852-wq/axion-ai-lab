@@ -51,10 +51,11 @@ function run(args) {
   console.log('  --recursive : Baca subdirektori (default: true)');
   console.log('  --ext       : Filter ekstensi, pisahkan koma (default: .txt,.jsonl,.csv,.xml,.md)');
   console.log('');
-  console.log(C.bold(C.cyan('train <pre-train|fine-tune> --config <file> [--resume] [--eval-only]')));
-  console.log('  --config, -c : Path file konfigurasi JSON (wajib)');
-  console.log('  --resume, -r : Lanjutkan dari checkpoint terakhir (belum full implement)');
-  console.log('  --eval-only  : Hanya evaluasi, tidak training (placeholder)');
+  console.log(C.bold(C.cyan('train <pre-train|fine-tune> --config <file> [--resume] [--eval-only] [--force|-f|-y]')));
+  console.log('  --config, -c   : Path file konfigurasi JSON (wajib)');
+  console.log('  --resume, -r   : Lanjutkan dari checkpoint terakhir (belum full implement)');
+  console.log('  --eval-only    : Hanya evaluasi, tidak training (placeholder)');
+  console.log('  --force, -f, -y: Lewati konfirmasi interaktive (untuk Notebook/Colab)');
   console.log('');
   console.log(C.bold(C.cyan('predict --model <path> --prompt <teks> [opsi]')));
   console.log('  --model, -m     : Path file model .bin (wajib)');

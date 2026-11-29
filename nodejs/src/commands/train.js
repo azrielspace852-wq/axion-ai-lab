@@ -24,7 +24,7 @@ async function run(args) {
   }
   const resume = args.resume || args.r;
   const evalOnly = args['eval-only'] || args.eval;
-  const force = args.force || args.f;
+  const force = args.force || args.f || args.y;
   
   let cfg;
   try {
