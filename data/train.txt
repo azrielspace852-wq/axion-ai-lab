@@ -1,0 +1,20 @@
+halo dunia apa kabar
+selamat pagi dunia
+selamat malam semuanya
+terima kasih atas bantuannya
+sama sama senang bisa membantu
+sampai jumpa besok
+sampai nanti di pertemuan berikutnya
+halo apa kabar hari ini
+cuaca cerah hari ini
+belajar mesin itu menyenangkan
+pemrograman javascript dan python
+model bahasa sederhana tapi powerful
+training di cpu juga bisa
+checkpoint menyimpan progres
+epoch dan step terlihat jelas
+loss menurun seiring waktu
+perplexity turun artinya model belajar
+vocabulaire membesar seiring data
+tokenisasi unicode mendukung banyak bahasa
+inferensi cepat ringan dan akurat

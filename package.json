@@ -1,0 +1,29 @@
+{
+  "name": "@axion-neuralis/ai-lab",
+  "version": "1.0.0",
+  "description": "AI Lab — CLI tool untuk pelatihan dan inferensi model bahasa, dioptimalkan untuk CPU. Dokumentasi dalam Bahasa Indonesia.",
+  "main": "src/cli.js",
+  "bin": {
+    "ai-lab": "src/cli.js"
+  },
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "help": "node src/cli.js help",
+    "test": "node --test"
+  },
+  "keywords": [
+    "ai",
+    "llm",
+    "cli",
+    "fine-tune",
+    "pre-train",
+    "cpu",
+    "indonesia"
+  ],
+  "author": "axion-neuralis",
+  "license": "GPL-3.0-or-later"
+}

@@ -1,0 +1,27 @@
+{
+  "mode": "pre-train",
+  "modelName": "model-pretrain",
+  "outputDir": "./models",
+  "dataset": "data/train.txt",
+  "format": "text",
+  "architectureType": "context-mlp",
+  "vocabCap": 8000,
+  "contextWindow": 64,
+  "dModel": 128,
+  "feedForward": 512,
+  "nLayers": 2,
+  "nHeads": 4,
+  "positionEmbedding": "learned",
+  "normalization": "layernorm",
+  "activation": "gelu",
+  "weightTying": true,
+  "learningRate": 0.001,
+  "batchSize": 8,
+  "epochs": 3,
+  "steps": 0,
+  "checkpointEvery": 0,
+  "freeze": {
+    "embedding": false,
+    "lmHead": false
+  }
+}

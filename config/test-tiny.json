@@ -1,0 +1,27 @@
+{
+  "mode": "pre-train",
+  "modelName": "test-tiny",
+  "outputDir": "./models",
+  "dataset": "data/train.txt",
+  "format": "text",
+  "architectureType": "context-mlp",
+  "vocabCap": 1000,
+  "contextWindow": 32,
+  "dModel": 32,
+  "feedForward": 64,
+  "nLayers": 1,
+  "nHeads": 2,
+  "positionEmbedding": "none",
+  "normalization": "none",
+  "activation": "tanh",
+  "weightTying": true,
+  "learningRate": 0.01,
+  "batchSize": 2,
+  "epochs": 2,
+  "steps": 0,
+  "checkpointEvery": 0,
+  "freeze": {
+    "embedding": false,
+    "lmHead": false
+  }
+}

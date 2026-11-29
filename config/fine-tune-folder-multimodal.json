@@ -1,0 +1,31 @@
+{
+  "mode": "fine-tune",
+  "modelName": "model-finetune-folder",
+  "outputDir": "./models",
+  "dataset": "data/test_folder",
+  "format": "jsonl",
+  "schema": null,
+  "lossOn": "assistant",
+  "baseModel": "models/test-tiny.bin",
+  "architectureType": "context-mlp",
+  "vocabCap": 8000,
+  "contextWindow": 64,
+  "dModel": 128,
+  "feedForward": 512,
+  "nLayers": 2,
+  "nHeads": 4,
+  "positionEmbedding": "learned",
+  "normalization": "layernorm",
+  "activation": "gelu",
+  "weightTying": true,
+  "learningRate": 0.0005,
+  "batchSize": 4,
+  "epochs": 1,
+  "steps": 0,
+  "checkpointEvery": 0,
+  "multimodal": true,
+  "freeze": {
+    "embedding": false,
+    "lmHead": false
+  }
+}

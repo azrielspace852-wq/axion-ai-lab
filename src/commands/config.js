@@ -1,0 +1,133 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const i18n = require('../i18n');
+const t = i18n.t;
+const { writeJsonSafe, C } = require('../utils');
+
+// Template konfigurasi lengkap (tidak ada field yang ketinggalan).
+function preTrainTemplate() {
+  return {
+    mode: 'pre-train',
+    modelName: 'model-pretrain',
+    outputDir: './models',
+    dataset: 'data/train.txt',
+    format: 'text',
+    architectureType: 'context-mlp',
+    vocabCap: 8000,
+    contextWindow: 64,
+    dModel: 128,
+    feedForward: 512,
+    nLayers: 2,
+    nHeads: 4,
+    positionEmbedding: 'learned',
+    normalization: 'layernorm',
+    activation: 'gelu',
+    weightTying: true,
+    learningRate: 0.001,
+    batchSize: 8,
+    epochs: 3,
+    steps: 0,
+    checkpointEvery: 0,
+    freeze: { embedding: false, lmHead: false },
+    // Baru: training advanced
+    seed: 42,
+    gradientClip: 1.0,
+    warmupSteps: 0,
+    lrScheduler: 'constant', // constant | cosine | linear
+    evalEvery: 0, // 0 = tidak evaluasi
+    evalDataset: '',
+    // Baru: multimodal & precision
+    multimodal: false,
+    dtype: 'float32', // float32 | float16 (simulasi)
+    mixedPrecision: false,
+    // Baru: data loading
+    recursive: true,
+    extensions: ['.txt', '.jsonl', '.csv', '.xml', '.md'],
+  };
+}
+
+function fineTuneTemplate() {
+  return {
+    mode: 'fine-tune',
+    modelName: 'model-finetune',
+    outputDir: './models',
+    dataset: 'data/contoh.jsonl',
+    format: 'jsonl',
+    schema: null,
+    jsonl_example: 'examples/example.jsonl',
+    baseModel: './models/model-pretrain.bin',
+    lossOn: 'assistant',
+    architectureType: 'context-mlp',
+    vocabCap: 8000,
+    contextWindow: 64,
+    dModel: 128,
+    feedForward: 512,
+    nLayers: 2,
+    nHeads: 4,
+    positionEmbedding: 'learned',
+    normalization: 'layernorm',
+    activation: 'gelu',
+    weightTying: true,
+    learningRate: 0.0005,
+    batchSize: 4,
+    epochs: 3,
+    steps: 0,
+    checkpointEvery: 0,
+    freeze: { embedding: false, lmHead: false },
+    // Baru: training advanced
+    seed: 42,
+    gradientClip: 1.0,
+    warmupSteps: 0,
+    lrScheduler: 'constant', // constant | cosine | linear
+    evalEvery: 0,
+    evalDataset: '',
+    // Baru: multimodal & precision
+    multimodal: false,
+    dtype: 'float32',
+    mixedPrecision: false,
+    // Baru: data loading
+    recursive: true,
+    extensions: ['.txt', '.jsonl', '.csv', '.xml', '.md'],
+  };
+}
+
+function run(args) {
+  const type = args._[1];
+  const out = args.out || args.o;
+  const webFormat = args.web === true || args.web === 'true';
+  if (!type || (type !== 'pre-train' && type !== 'fine-tune')) {
+    console.error(t('err_missing_arg', { arg: '<pre-train|fine-tune>' }));
+    console.error('Contoh: ai-lab config fine-tune --out config/fine-tune.json');
+    return 1;
+  }
+  const data = type === 'fine-tune' ? fineTuneTemplate() : preTrainTemplate();
+  
+  if (webFormat) {
+    // Format kompatibel dengan versi web (field yang sama, urutan standar)
+    const webData = { ...data };
+    delete webData.mode; // web pakai endpoint terpisah
+    const json = JSON.stringify(webData, null, 2) + '\n';
+    if (out) {
+      writeJsonSafe(out, webData);
+      console.log(C.green('Konfigurasi format web ') + C.bold(type) + C.green(' disimpan ke: ') + out);
+    } else {
+      console.log(json);
+    }
+    return 0;
+  }
+  
+  const json = JSON.stringify(data, null, 2) + '\n';
+  if (out) {
+    writeJsonSafe(out, data);
+    console.log(C.green('Template konfigurasi ') + C.bold(type) + C.green(' disimpan ke: ') + out);
+  } else {
+    console.log(json);
+  }
+  console.log(C.dim('Catatan: ' + t('help_cfg_text').split('.')[0] + '.'));
+  console.log(C.dim('Field jsonl_example menunjuk ke file contoh percakapan; boleh dikosongkan untuk data teks biasa.'));
+  return 0;
+}
+
+module.exports = { run, preTrainTemplate, fineTuneTemplate };

@@ -1,0 +1,50 @@
+# Changelog AI Lab CLI
+
+Semua perubahan yang relevan pada proyek AI Lab CLI dicatat dalam file ini.
+
+Format ini mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/),
+dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
+
+## [Unreleased]
+
+### Ditambahkan
+
+- **Dataset folder**: `train` sekarang menerima path folder (`data/`) selain path file tunggal. Semua file di dalam folder dipindai dan dipakai untuk training.
+- **Deteksi file biner/media**: File dengan ekstensi `.jpg`, `.png`, `.mp3`, `.mp4`, `.pdf`, `.zip`, `.bin`, dan lainnya terdeteksi otomatis. Jika ditemukan dan `multimodal: false`, training ditolak dengan pesan error yang jelas.
+- **Konfirmasi sebelum training**: Saat menjalankan `train`, CLI menampilkan daftar file dataset dan meminta konfirmasi pengguna (`[y/N]`). Gunakan flag `--force` untuk melewati konfirmasi.
+- **Streaming untuk file besar**: `parseDatasetStreaming()` membaca file di atas 100 MB secara bertahap (line-by-line) agar tidak memenuhi memori Node.js.
+- **Marker kustom JSONL**: Struktur JSONL bebas dengan tanda pengenal `$.s` (system), `$.u` (user), `$.a` (assistant). Pengguna bebas menamai field dan menyusun struktur JSONL.
+- **Deteksi percakapan multi-turn**: Menghitung jumlah tanda pengenal pada setiap baris JSONL untuk mendeteksi percakapan multi-turn.
+- **Flag baru `predict`**: `--loop` untuk chat interaktif, `--system` untuk system prompt, `--top-k`, `--top-p`, `--stop` untuk sampling.
+- **Flag baru `train`**: `--resume` untuk melanjutkan dari checkpoint, `--eval-only` untuk evaluasi saja.
+- **Flag baru `config`**: `--web` untuk output format yang kompatibel dengan versi web.
+- **Dokumentasi baru**: `COMMANDS.md`, `CONFIG.md`, `DATASET.md`, `QUICKSTART.md`.
+
+### Diperbaiki
+
+- **Bug fine-tune intermiten**: `loss: N/A` dan log step/epoch yang tidak muncul pada beberapa eksekusi telah diperbaiki secara permanen. Masalah disebabkan oleh pengelolaan `epochCount` dan `used` yang salah pada loop training saat semua `lossMask` bernilai 0.
+- **Load model package**: `loadModelPackage()` sekarang mengembalikan objek model yang benar (`model.model` bukan objek wrapper).
+- **Tokenizer export**: `tokenizer.json` sekarang berisi `toJSON()` lengkap (id_to_token, token_to_id, nextId, frozen, vocabCap) saat model diexport.
+- **Warna CLI**: Ditambahkan warna `gray` di `utils.js`.
+- **CLI async**: `cli.js` sekarang mendukung perintah async (`train` dengan konfirmasi interaktif).
+
+### Diubah
+
+- **Lisensi**: Berubah dari MIT ke GPLv3 (`GPL-3.0-or-later`).
+- **README.md**: Diperbarui dengan dokumentasi lengkap, contoh penggunaan, dan daftar perintah.
+
+### Dihapus
+
+- Tidak ada.
+
+## [1.0.0] - 2026-11-28
+
+### Ditambahkan
+
+- Rilis awal AI Lab CLI.
+- CLI untuk pelatihan dan inferensi model bahasa dioptimalkan untuk CPU.
+- Dukungan arsitektur Context-MLP dan Transformer decoder-only.
+- Tokenisasi Unicode dengan token spesial (BOS, EOS, SYS, USER, ASST, END, PAD, UNK).
+- Simpan dan muat model dalam paket ZIP (`.bin`, `tokenizer.json`, `config.json`, `manifest.json`, SHA-256).
+- Perintah `train`, `predict`, `config`, `dataset`, `model`, `help`.
+- Dokumentasi dalam Bahasa Indonesia.

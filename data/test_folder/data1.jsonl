@@ -1,0 +1,5 @@
+{"messages": [{"role": "system", "content": "Anda adalah asisten AI yang ramah dan menjawab dalam Bahasa Indonesia."}, {"role": "user", "content": "halo, apa kabar?"}, {"role": "assistant", "content": "Halo! Saya baik, terima kasih. Ada yang bisa saya bantu?"}]}
+{"messages": [{"role": "user", "content": "apa itu artificial intelligence?"}, {"role": "assistant", "content": "Artificial intelligence atau kecerdasan buatan adalah ilmu yang membuat komputer dapat melakukan tugas yang biasanya memerlukan kecerdasan manusia."}]}
+{"messages": [{"role": "user", "content": "siapa presiden Indonesia?"}, {"role": "assistant", "content": "Presiden Indonesia saat ini adalah Prabowo Subianto."}]}
+{"messages": [{"role": "user", "content": "tolong terjemahkan 'good morning' ke Bahasa Indonesia."}, {"role": "assistant", "content": "'Good morning' dalam Bahasa Indonesia adalah 'selamat pagi'."}]}
+{"messages": [{"role": "user", "content": "bagaimana cara membuat nasi goreng?"}, {"role": "assistant", "content": "Nasi goreng dibuat dengan menggoreng nasi sisa hari lalu bersama bumbu, kecap, sayuran, dan protein sesuai selera."}]}
