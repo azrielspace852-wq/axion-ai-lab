@@ -559,4 +559,4 @@ function createModel(cfg) {
   throw new Error('Arsitektur model tidak dikenal: ' + cfg.architectureType + '. Gunakan context-mlp atau transformer.');
 }
 
-module.exports = { Model, ContextMLP, Transformer, createModel, activate, activateGrad };
+module.exports = { Model, ContextMLP, Transformer, createModel, activate, activateGrad, randn, zeros };
