@@ -134,29 +134,34 @@ Jika terdapat file biner/media, pengguna **wajib** mengaktifkan pelatihan multim
 
 Untuk file di atas 100 MB, dataset dibaca secara bertahap (streaming) bukan dimuat seluruhnya ke memori, untuk menjaga stabilitas perangkat lunak dan perangkat keras.
 
-### Penanda field pada JSONL (`example.jsonl`)
+### Penanda role pada JSONL (`example.jsonl`)
 
-Struktur JSONL bebas. Pengguna memberi tanda pengenal pada field yang dipakai untuk melatih model:
+Struktur JSONL **bebas** — tidak ada format field yang wajib. Tanda pengenal role `$.s`, `$.u`, `$.a` ditempatkan **di dalam string content** pada baris JSONL, bukan sebagai nama field. Sistem mendeteksi marker di mana saja dalam nilai string dan menetapkan role berdasarkan penempatannya.
 
-| Tanda | Keterangan |
-|-------|------------|
-| `$.s` | System prompt |
-| `$.u` | User |
-| `$.a` | AI / assistant |
+| Marker | Role | Keterangan |
+|--------|------|------------|
+| `$.s` | System prompt | Instruksi awal untuk model |
+| `$.u` | User | Pesan dari pengguna |
+| `$.a` | Assistant | Balasan dari AI (dihitung dalam loss) |
 
-Pengguna tetap bebas menamai field dan menyusun struktur JSONL. Deteksi percakapan multi-turn dilakukan dengan menghitung jumlah tanda pengenal pada setiap baris JSONL.
+Pengguna bebas menamai field apa pun (`content`, `text`, `message`, dll.) dan menyusun struktur JSONL. Deteksi percakapan multi-turn dilakukan dengan menghitung jumlah tanda pengenal pada setiap baris JSONL.
 
-Contoh:
+Contoh format yang benar:
 
 ```jsonl
-{"s": "Anda adalah asisten.", "u": "Halo!", "a": "Halo! Ada yang bisa saya bantu?"}
-{"s": "Anda ahli pemrograman.", "u": ["Apa itu Python?"], "a": ["Python adalah bahasa pemrograman."]}
+{"content": "$.s Anda adalah asisten AI yang ramah dan menjawab dalam Bahasa Indonesia."}
+{"content": "$.u halo, apa kabar?"}
+{"content": "$.a Halo! Saya baik, terima kasih. Ada yang bisa saya bantu?"}
+{"content": "$.u apa itu artificial intelligence?"}
+{"content": "$.a Artificial intelligence adalah ilmu yang membuat komputer melakukan tugas yang memerlukan kecerdasan manusia."}
 ```
+
+Marker dapat muncul di field apa pun dan berulang dalam satu string untuk percakapan multi-turn. Jika tidak ada marker, JSONL akan diproses sebagai teks bebas (semua token dihitung dalam loss).
 
 ### Format dataset yang didukung
 
 - **JSONL** (role-aware): `{"messages": [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]}`.
-- Custom markers: `$.s`, `$.u`, `$.a`.
+- **JSONL dengan marker kustom**: `$.s`, `$.u`, `$.a` di dalam string content.
 - Pasangan sederhana: `prompt`/`response`, `question`/`answer`, `instruction`/`input`/`output`.
 - **CSV**, **XML**, dan **teks bebas** juga didukung.
 
@@ -201,13 +206,13 @@ Template tersedia juga di `config/pre-train.json` dan `config/fine-tune.json`.
 
 ### Fine-tune: `jsonl_example`
 
-Untuk pelatihan percakapan, isi field `jsonl_example` dengan path ke file `example.jsonl`:
+Field `jsonl_example` adalah **referensi struktur** — berisi path ke file `example.jsonl` yang menunjukkan pola marker `$.s`, `$.u`, `$.a` yang digunakan dalam dataset pengguna. Sistem membaca contoh ini untuk memahami pola penanda role, bukan untuk melatih langsung pada contoh tersebut.
 
 ```json
 "jsonl_example": "examples/example.jsonl"
 ```
 
-Field ini boleh dikosongkan (`""` atau `null`) jika hanya menggunakan data teks biasa.
+Field ini boleh dikosongkan (`""` atau `null`) jika hanya menggunakan data teks biasa atau tidak menggunakan marker kustom.
 
 ## 6. Contoh pelatihan & inferensi
 
