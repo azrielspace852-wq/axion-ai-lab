@@ -152,10 +152,79 @@ function train(mode, configPath, options = {}) {
     const pkg = loadModelPackage(cfg.baseModel);
     model = pkg.model;
     tokenizer = pkg.tokenizer;
-    // Pertahankan arsitektur dasar; tidak boleh mengubah bentuk saat Fine-Tune.
+
+    // Terapkan konfigurasi baru dari file config (bukan hanya dari model lama).
+    // Ini memastikan contextWindow, dModel, feedForward, dll. selalu ikut berubah
+    // sesuai konfigurasi yang baru diubah pengguna.
+    const oldCw = model.cw;
+    const newCw = cfg.contextWindow || model.cw;
+    const oldD = model.D;
+    const newD = cfg.dModel || model.D;
+    const oldH = model.H;
+    const newH = cfg.feedForward || model.H;
+
+    if (newCw !== oldCw) {
+      log(t('log_warn_cw_changed', { old: oldCw, new: newCw }));
+    }
+    if (newD !== oldD) {
+      log(t('log_warn_dmodel_changed', { old: oldD, new: newD }));
+    }
+    if (newH !== oldH) {
+      log(t('log_warn_feedforward_changed', { old: oldH, new: newH }));
+    }
+
+    // Perbarui properti model agar refleksi konfigurasi baru.
+    model.cw = newCw;
+    model.D = newD;
+    model.H = newH;
+    model.lr = cfg.learningRate || model.lr;
+    model.architectureType = cfg.architectureType || model.architectureType;
+    model.positionEmbedding = cfg.positionEmbedding || model.positionEmbedding;
+    model.normalization = cfg.normalization || model.normalization;
+    model.activation = cfg.activation || model.activation;
+    model.weightTying = cfg.weightTying !== undefined ? !!cfg.weightTying : model.weightTying;
+    model.nLayers = cfg.nLayers || model.nLayers;
+    model.nHeads = cfg.nHeads || model.nHeads;
+
     // Validasi konsistensi vocab.
     if (tokenizer.vocabSize !== pkg.config.vocabSize) {
       log(t('log_warn_vocab_mismatch', { pkg: pkg.config.vocabSize, tok: tokenizer.vocabSize }));
+    }
+
+    // Jika context window berubah, ukuran bobot Context-MLP (W1) tidak cocok.
+    // Bobot perlu diinisialisasi ulang untuk lapisan yang terpengaruh.
+    if (newCw !== oldCw && model.architectureType === 'context-mlp') {
+      log(t('log_warn_cw_reinit', { old: oldCw, new: newCw }));
+      const { randn, zeros } = require('./model');
+      const V = model.V;
+      const D = model.D;
+      const H = model.H;
+      const K = newCw * D;
+      model.E = randn(V * D, 1 / Math.sqrt(D));
+      model.W1 = randn(K * H, 1 / Math.sqrt(K));
+      model.b1 = zeros(H);
+      model.W2 = randn(H * V, 1 / Math.sqrt(H));
+      model.b2 = zeros(V);
+      model.gE = zeros(V * D);
+      model.gW1 = zeros(K * H);
+      model.gb1 = zeros(H);
+      model.gW2 = zeros(H * V);
+      model.gb2 = zeros(V);
+      model.mE = zeros(V * D); model.vE = zeros(V * D);
+      model.mW1 = zeros(K * H); model.vW1 = zeros(K * H);
+      model.mb1 = zeros(H); model.vb1 = zeros(H);
+      model.mW2 = zeros(H * V); model.vW2 = zeros(H * V);
+      model.mb2 = zeros(V); model.vb2 = zeros(V);
+      model.ctx = new Int32Array(newCw);
+      model.hin = new Float32Array(K);
+      model.a = new Float32Array(H);
+      model.h = new Float32Array(H);
+      model.logits = new Float32Array(V);
+      model.probs = new Float32Array(V);
+      model.dlogits = new Float32Array(V);
+      model.dh = new Float32Array(H);
+      model.da = new Float32Array(H);
+      model.dhin = new Float32Array(K);
     }
   } else {
     tokenizer = prepareTokenizer(datasetPath, cfg, cfg.schema);

@@ -63,6 +63,10 @@ const STRINGS = {
   log_train_done: 'Pelatihan selesai. Model disimpan di: {{path}}',
   log_warn_scale: 'PERINGATAN: {{msg}}. Tidak ada nilai yang dibatasi; perangkat mungkin kehabisan memori atau tidak responsif.',
   log_warn_vocab_mismatch: 'PERINGATAN: Vocab package ({{pkg}}) != tokenizer ({{tok}}). Fine-tune mungkin tidak stabil.',
+  log_warn_cw_changed: 'PERINGATAN: contextWindow berubah dari {{old}} ke {{new}}. Bobot model akan diinisialisasi ulang.',
+  log_warn_dmodel_changed: 'PERINGATAN: dModel berubah dari {{old}} ke {{new}}.',
+  log_warn_feedforward_changed: 'PERINGATAN: feedForward berubah dari {{old}} ke {{new}}.',
+  log_warn_cw_reinit: 'PERINGATAN: Bobot Context-MLP diinisialisasi ulang karena contextWindow berubah dari {{old}} ke {{new}}.',
 
   // Dataset
   ds_inspect_header: 'INSPEKSI DATASET',
