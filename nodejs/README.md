@@ -70,6 +70,30 @@ Gunakan opsi `--no-color` untuk menonaktifkan warna ANSI (disarankan di Notebook
 ai-lab --no-color help
 ```
 
+### Opsi pelatihan untuk Notebook / Colab
+
+Di Notebook seperti Google Colab tidak ada kolom input interaktif, sehingga konfirmasi `Lanjutkan pelatihan? [y/N]` akan gagal. Gunakan salah satu flag berikut:
+
+| Flag | Alias | Keterangan |
+|------|-------|------------|
+| `--no-interactive` | `-y`, `-f`, `--force` | Lewati semua konfirmasi interaktive |
+| `--quiet` | `-q` | Kurangi output log (hanya error + ringkasan akhir) |
+| `--silent` | *(tidak ada)* | Sama seperti `--quiet` (alias) |
+
+Contoh di Notebook/Colab:
+
+```bash
+# Melewati konfirmasi dan mengurangi log
+ai-lab train fine-tune --config config/fine-tune.json --no-interactive --quiet
+
+# Singkat
+ai-lab train fine-tune --config config/fine-tune.json -y -q
+```
+
+### Cache tokenizer
+
+Tokenizer dibangun sekali per kombinasi `dataset path + vocabCap + schema` dan disimpan di memori (cache). Pada pelatihan ulang dengan dataset yang sama, tokenizer tidak perlu dibangun ulang, sehingga pelatihan dimulai lebih cepat.
+
 ## 3. Daftar semua perintah
 
 | Perintah | Keterangan |

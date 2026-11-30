@@ -16,7 +16,7 @@ function run(args) {
   console.log(C.bold('PERINTAH UTAMA'));
   console.log(C.cyan('  config')     + '  <pre-train|fine-tune> [--out <file>] [--web]     Buat template konfigurasi');
   console.log(C.cyan('  dataset')    + '  <inspect|validate> <path> [--recursive] [--ext]  Tinjau/validasi dataset');
-  console.log(C.cyan('  train')      + '  <pre-train|fine-tune> --config <file> [--resume]  Jalankan pelatihan');
+  console.log(C.cyan('  train')      + '  <pre-train|fine-tune> --config <file> [--resume] [--quiet] [--no-interactive]  Jalankan pelatihan');
   console.log(C.cyan('  predict')    + '  --model <path> --prompt <teks> [--loop] [--system]  Inferensi/chat');
   console.log(C.cyan('  model')      + '  <export|import|list|activate> [...]              Kelola paket model');
   console.log(C.cyan('  help')       + '                                                    Panduan lengkap');
@@ -24,6 +24,9 @@ function run(args) {
   console.log('');
   console.log(C.bold('OPSI UMUM'));
   console.log('  --no-color          Nonaktifkan warna output (untuk notebook/terminal non-ANSI)');
+  console.log('  --quiet, -q         Kurangi output log (hanya error dan ringkasan akhir)');
+  console.log('  --silent            Sama seperti --quiet (alias)');
+  console.log('  --no-interactive    Lewati semua konfirmasi interaktive (untuk Notebook/Colab)');
   console.log('  --help, -h          Tampilkan bantuan per perintah');
   console.log('');
   console.log(C.bold('CONTOH CEPAT'));
@@ -36,6 +39,9 @@ function run(args) {
   console.log('  ai-lab predict --model models/ai-lab-model.bin --prompt "halo"');
   console.log('  ai-lab predict --model models/ai-lab-model.bin --prompt "halo" --loop --system "Anda asisten"');
   console.log('  ai-lab predict --model models/ai-lab-model.bin --prompt "halo" --top-k 40 --top-p 0.9');
+  console.log('  ai-lab train fine-tune --config config/fine-tune.json --quiet');
+  console.log('  ai-lab train fine-tune --config config/fine-tune.json --no-interactive');
+  console.log('  ai-lab train fine-tune --config config/fine-tune.json -q -y');
   console.log('');
   console.log(C.bold('DETAIL PERINTAH'));
   console.log('');
@@ -51,11 +57,14 @@ function run(args) {
   console.log('  --recursive : Baca subdirektori (default: true)');
   console.log('  --ext       : Filter ekstensi, pisahkan koma (default: .txt,.jsonl,.csv,.xml,.md)');
   console.log('');
-  console.log(C.bold(C.cyan('train <pre-train|fine-tune> --config <file> [--resume] [--eval-only] [--force|-f|-y]')));
-  console.log('  --config, -c   : Path file konfigurasi JSON (wajib)');
-  console.log('  --resume, -r   : Lanjutkan dari checkpoint terakhir (belum full implement)');
-  console.log('  --eval-only    : Hanya evaluasi, tidak training (placeholder)');
-  console.log('  --force, -f, -y: Lewati konfirmasi interaktive (untuk Notebook/Colab)');
+  console.log(C.bold(C.cyan('train <pre-train|fine-tune> --config <file> [--resume] [--eval-only] [--force|-f|-y|--no-interactive] [--quiet|-q|--silent]')));
+  console.log('  --config, -c          : Path file konfigurasi JSON (wajib)');
+  console.log('  --resume, -r          : Lanjutkan dari checkpoint terakhir (belum full implement)');
+  console.log('  --eval-only           : Hanya evaluasi, tidak training (placeholder)');
+  console.log('  --force, -f, -y       : Lewati konfirmasi interaktive (untuk Notebook/Colab)');
+  console.log('  --no-interactive      : Sama seperti --force (alias untuk Notebook/Colab)');
+  console.log('  --quiet, -q           : Kurangi output log (hanya error dan ringkasan akhir)');
+  console.log('  --silent              : Sama seperti --quiet (alias)');
   console.log('');
   console.log(C.bold(C.cyan('predict --model <path> --prompt <teks> [opsi]')));
   console.log('  --model, -m     : Path file model .bin (wajib)');

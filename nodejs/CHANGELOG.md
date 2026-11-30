@@ -17,7 +17,10 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 - **Deteksi percakapan multi-turn**: Menghitung jumlah tanda pengenal pada setiap baris JSONL untuk mendeteksi percakapan multi-turn.
 - **Flag baru `predict`**: `--loop` untuk chat interaktif, `--system` untuk system prompt, `--top-k`, `--top-p`, `--stop` untuk sampling.
 - **Flag baru `train`**: `--resume` untuk melanjutkan dari checkpoint, `--eval-only` untuk evaluasi saja.
+- **Flag baru `train`**: `--no-interactive` (alias `-y`/`--force`) untuk melewati konfirmasi interaktive di Notebook/Colab.
+- **Flag baru `train`**: `--quiet` / `-q` / `--silent` untuk mengurangi output log (hanya error dan ringkasan akhir).
 - **Flag baru `config`**: `--web` untuk output format yang kompatibel dengan versi web.
+- **Cache tokenizer**: `prepareTokenizer()` sekarang menyimpan tokenizer ke memori (cache) berdasarkan path dataset + vocabCap + schema, sehingga tidak perlu rebuild tokenizer pada setiap pelatihan ulang dengan dataset yang sama.
 - **Dokumentasi baru**: `COMMANDS.md`, `CONFIG.md`, `DATASET.md`, `QUICKSTART.md`.
 
 ### Diperbaiki

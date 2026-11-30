@@ -24,7 +24,8 @@ async function run(args) {
   }
   const resume = args.resume || args.r;
   const evalOnly = args['eval-only'] || args.eval;
-  const force = args.force || args.f || args.y;
+  const force = args.force || args.f || args.y || args['no-interactive'] || args.ni;
+  const quiet = args.quiet || args.silent || false;
   
   let cfg;
   try {
@@ -35,55 +36,57 @@ async function run(args) {
     return 1;
   }
   
-  // Tampilkan daftar file dataset dan minta konfirmasi.
+  // Tampilkan daftar file dataset dan minta konfirmasi (kecuali --no-interactive / -y).
   const datasetPath = cfg.dataset || cfg.datasetPath;
   if (datasetPath && fs.existsSync(datasetPath)) {
     const files = collectFiles(datasetPath, { recursive: cfg.recursive, extensions: cfg.extensions });
     const binaryFiles = files.filter(f => isBinaryFile(f));
     
-    console.log(C.bold(C.cyan('AI Lab — Pelatihan ' + mode)));
-    console.log(C.gray('Dataset: ') + datasetPath);
-    console.log(C.gray('Total file: ') + files.length);
-    if (files.length <= 20) {
-      files.forEach(f => console.log('  - ' + path.relative(process.cwd(), f)));
-    } else {
-      files.slice(0, 10).forEach(f => console.log('  - ' + path.relative(process.cwd(), f)));
-      console.log(C.gray('  ... dan ') + (files.length - 10) + C.gray(' file lainnya'));
-    }
-    
-    if (binaryFiles.length > 0) {
-      console.log(C.yellow('\nPERINGATAN: Ditemukan ' + binaryFiles.length + ' file biner/media:'));
-      binaryFiles.slice(0, 5).forEach(f => console.log('  - ' + path.relative(process.cwd(), f)));
-      if (binaryFiles.length > 5) console.log('  ... dan ' + (binaryFiles.length - 5) + ' file lainnya');
-      if (!cfg.multimodal) {
-        console.error(C.red('Error: File biner terdeteksi tapi multimodal: false. Aktifkan multimodal: true di konfigurasi.'));
-        return 1;
+    if (!quiet) {
+      console.log(C.bold(C.cyan('AI Lab — Pelatihan ' + mode)));
+      console.log(C.gray('Dataset: ') + datasetPath);
+      console.log(C.gray('Total file: ') + files.length);
+      if (files.length <= 20) {
+        files.forEach(f => console.log('  - ' + path.relative(process.cwd(), f)));
+      } else {
+        files.slice(0, 10).forEach(f => console.log('  - ' + path.relative(process.cwd(), f)));
+        console.log(C.gray('  ... dan ') + (files.length - 10) + C.gray(' file lainnya'));
       }
-      console.log(C.green('multimodal: true aktif — file biner akan diproses.'));
-    }
     
-    if (!force) {
-      const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-      const answer = await new Promise(resolve => rl.question('\nLanjutkan pelatihan? [y/N] ', resolve));
-      rl.close();
-      if (answer.toLowerCase() !== 'y' && answer.toLowerCase() !== 'yes') {
-        console.log(C.yellow('Pelatihan dibatalkan.'));
-        return 0;
+      if (binaryFiles.length > 0) {
+        console.log(C.yellow('\nPERINGATAN: Ditemukan ' + binaryFiles.length + ' file biner/media:'));
+        binaryFiles.slice(0, 5).forEach(f => console.log('  - ' + path.relative(process.cwd(), f)));
+        if (binaryFiles.length > 5) console.log('  ... dan ' + (binaryFiles.length - 5) + ' file lainnya');
+        if (!cfg.multimodal) {
+          console.error(C.red('Error: File biner terdeteksi tapi multimodal: false. Aktifkan multimodal: true di konfigurasi.'));
+          return 1;
+        }
+        console.log(C.green('multimodal: true aktif — file biner akan diproses.'));
+      }
+    
+      if (!force) {
+        const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+        const answer = await new Promise(resolve => rl.question('\nLanjutkan pelatihan? [y/N] ', resolve));
+        rl.close();
+        if (answer.toLowerCase() !== 'y' && answer.toLowerCase() !== 'yes') {
+          console.log(C.yellow('Pelatihan dibatalkan.'));
+          return 0;
+        }
       }
     }
   }
   
   if (evalOnly) {
-    console.log(C.yellow('Mode evaluasi saja (--eval-only) — belum diimplementasikan penuh.'));
+    if (!quiet) console.log(C.yellow('Mode evaluasi saja (--eval-only) — belum diimplementasikan penuh.'));
     return 0;
   }
   
   const result = train(mode, configPath, { 
-    log: (msg) => console.log(msg), 
-    quiet: false,
+    log: (msg) => { if (!quiet) console.log(msg); },
+    quiet: quiet,
     resume: resume
   });
-  console.log(C.green('Selesai. Model: ') + result.path);
+  if (!quiet) console.log(C.green('Selesai. Model: ') + result.path);
   return 0;
 }
 

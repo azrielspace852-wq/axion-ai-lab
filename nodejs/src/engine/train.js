@@ -97,7 +97,15 @@ function validateConfig(cfg, label) {
 }
 
 // Bangun atau muat tokenizer dari dataset.
+const tokenizerCache = new Map();
+
+// Bangun atau muat tokenizer dari dataset (dengan cache).
 function prepareTokenizer(datasetPath, cfg, schema) {
+  const cacheKey = datasetPath + '|' + (cfg.vocabCap || 0) + '|' + (schema || 'none');
+  if (tokenizerCache.has(cacheKey)) {
+    return tokenizerCache.get(cacheKey);
+  }
+
   const { Tokenizer } = require('./tokenizer');
   const tok = new Tokenizer({ vocabCap: cfg.vocabCap || 0 });
   // Pass 1: baca semua teks untuk membangun vocabulary (tanpa tokenisasi penuh korpus).
@@ -126,6 +134,7 @@ function prepareTokenizer(datasetPath, cfg, schema) {
     const toks = tokenize(txt);
     for (const tkn of toks) tok.getId(tkn, true);
   }
+  tokenizerCache.set(cacheKey, tok);
   return tok;
 }
 
