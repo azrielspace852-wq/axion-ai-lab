@@ -10,7 +10,7 @@ Paket siap di-install melalui npm sebagai `@axion-neuralis/ai-lab` (perintah `ai
 
 **GNU General Public License v3.0 (GPLv3)** atau versi yang lebih baru.
 
-Lihat file <a href="https://github.com/azrielspace852-wq/axion-ai-lab/nodejs/LICENSE">LICENSE</a> untuk teks lengkap lisensi.
+Lihat file <a href="https://github.com/azrielspace852-wq/axion-ai-lab/blob/master/nodejs/LICENSE">LICENSE</a> untuk teks lengkap lisensi.
 
 ---
 
