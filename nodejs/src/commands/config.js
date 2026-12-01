@@ -5,6 +5,7 @@ const path = require('path');
 const i18n = require('../i18n');
 const t = i18n.t;
 const { writeJsonSafe, C } = require('../utils');
+const { loadModelPackage } = require('../engine/storage');
 
 // Template konfigurasi lengkap (tidak ada field yang ketinggalan).
 function preTrainTemplate() {
@@ -97,11 +98,55 @@ function run(args) {
   const type = args._[1];
   const out = args.out || args.o;
   const webFormat = args.web === true || args.web === 'true';
+  const forModel = args['for-model'] || args.forModel;
   if (!type || (type !== 'pre-train' && type !== 'fine-tune')) {
     console.error(t('err_missing_arg', { arg: '<pre-train|fine-tune>' }));
     console.error('Contoh: ai-lab config fine-tune --out config/fine-tune.json');
     return 1;
   }
+
+  // Jika --for-model ditambahkan, generate konfigurasi berdasarkan base model.
+  if (forModel) {
+    if (type !== 'fine-tune') {
+      console.error(C.red('--for-model hanya tersedia untuk fine-tune.'));
+      return 1;
+    }
+    if (!fs.existsSync(forModel)) {
+      console.error(C.red('Base model tidak ditemukan: ') + forModel);
+      return 1;
+    }
+    try {
+      const pkg = loadModelPackage(forModel);
+      const mc = pkg.config; // model config
+      const data = fineTuneTemplate();
+      // Samakan parameter dengan base model untuk mencegah kesalahan konfigurasi.
+      data.baseModel = forModel;
+      data.architectureType = mc.architectureType || data.architectureType;
+      data.vocabCap = mc.vocabSize || data.vocabCap;
+      data.contextWindow = mc.contextWindow || data.contextWindow;
+      data.dModel = mc.dModel || data.dModel;
+      data.feedForward = mc.feedForward || data.feedForward;
+      data.nLayers = mc.nLayers || data.nLayers;
+      data.nHeads = mc.nHeads || data.nHeads;
+      data.positionEmbedding = mc.positionEmbedding || data.positionEmbedding;
+      data.normalization = mc.normalization || data.normalization;
+      data.activation = mc.activation || data.activation;
+      data.weightTying = mc.weightTying !== undefined ? mc.weightTying : data.weightTying;
+      data.learningRate = mc.learningRate || data.learningRate;
+      const json = JSON.stringify(data, null, 2) + '\n';
+      if (out) {
+        writeJsonSafe(out, data);
+        console.log(C.green('Konfigurasi fine-tune dari base model ') + C.bold(forModel) + C.green(' disimpan ke: ') + out);
+      } else {
+        console.log(json);
+      }
+      return 0;
+    } catch (err) {
+      console.error(C.red('Gagal membaca base model: ') + err.message);
+      return 1;
+    }
+  }
+
   const data = type === 'fine-tune' ? fineTuneTemplate() : preTrainTemplate();
   
   if (webFormat) {

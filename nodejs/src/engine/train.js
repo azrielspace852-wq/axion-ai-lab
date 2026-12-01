@@ -337,6 +337,8 @@ function train(mode, configPath, options = {}) {
       let epochCount = 0;
       for (const batch of it) {
         if (stopped) break;
+        // Cek batas maksimal step SEBELUM memproses batch — mencegah overshoot
+        if (maxSteps > 0 && step >= maxSteps) { stopped = true; break; }
         model.zeroGrads();
         let lossSum = 0;
         let used = 0;
@@ -393,7 +395,6 @@ function train(mode, configPath, options = {}) {
         if (checkpointEvery > 0 && step % checkpointEvery === 0) {
           saveCheckpoint(`step-${step}`);
         }
-        if (maxSteps > 0 && step >= maxSteps) { stopped = true; break; }
       }
       if (!quiet) process.stderr.write('\n');
       log(t('log_epoch', { epoch, epochs, avgLoss: (epochCount > 0 ? (epochLoss / epochCount).toFixed(4) : 'N/A') }));

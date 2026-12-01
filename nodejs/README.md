@@ -94,6 +94,59 @@ ai-lab train fine-tune --config config/fine-tune.json -y -q
 
 Tokenizer dibangun sekali per kombinasi `dataset path + vocabCap + schema` dan disimpan di memori (cache). Pada pelatihan ulang dengan dataset yang sama, tokenizer tidak perlu dibangun ulang, sehingga pelatihan dimulai lebih cepat.
 
+### Format tag `<|role|>` dan mode loss
+
+Dataset sekarang diproses dengan format tag role:
+
+```
+<|system|> instruksi <|/system|>
+<|user|> pertanyaan <|/user|>
+<|assistant|> jawaban <|/assistant|>
+```
+
+Tag pembuka dan penutup **tidak ikut dievaluasi dalam loss** (mask = 0). Hanya konten/teks di antara tag yang dinilai.
+
+#### Mode loss
+
+Dua mode perhitungan loss tersedia via field `lossOn` di konfigurasi:
+
+| Mode | Keterangan |
+|------|------------|
+| `assistant` | Loss hanya dihitung dari konten di dalam tag `<|assistant|>...</|assistant|>`. |
+| `all` | Loss dihitung dari semua konten di semua role (kecuali tag pembuka/penutup). |
+
+Contoh konfigurasi:
+
+```json
+"lossOn": "assistant"
+```
+
+atau
+
+```json
+"lossOn": "all"
+```
+
+### Sistem chunking dataset (file besar)
+
+Untuk file di atas 50 MB, dataset dipotong menjadi chunk secara berurutan:
+
+| Parameter | Nilai |
+|-----------|-------|
+| Ambang chunking | File > 50 MB |
+| Ukuran chunk minimal | 1 MB |
+| Ukuran chunk maksimal | 10 MB |
+| Pemotongan | Tidak memotong mid-word (teks) atau mid-line (JSONL) |
+| Alur | Load Chunk 1 → Training → Load Chunk 2 → Training → dst. |
+
+### Flag `--for-model` pada config fine-tune
+
+Generate konfigurasi fine-tune secara otomatis berdasarkan base model yang ada. Parameter model (vocabSize, contextWindow, dModel, feedForward, nLayers, nHeads, architectureType, positionEmbedding, normalization, activation, weightTying, learningRate) disamakan dengan base model untuk mencegah kesalahan konfigurasi.
+
+```bash
+ai-lab config fine-tune --for-model models/test-tiny.bin --out config/fine-tune.json
+```
+
 ## 3. Daftar semua perintah
 
 | Perintah | Keterangan |
@@ -156,28 +209,40 @@ Jika terdapat file biner/media, pengguna **wajib** mengaktifkan pelatihan multim
 
 ### Pemuatan dataset ke memori (streaming)
 
-Untuk file di atas 100 MB, dataset dibaca secara bertahap (streaming) bukan dimuat seluruhnya ke memori, untuk menjaga stabilitas perangkat lunak dan perangkat keras.
+Untuk file di atas 50 MB, dataset dipotong menjadi chunk (1–10 MB per chunk) dan diproses secara berurutan (Load Chunk 1 → Training → Load Chunk 2 → Training → dst.) untuk menjaga stabilitas memori.
 
 ### Penanda role pada JSONL (`example.jsonl`)
 
 Struktur JSONL **bebas** — tidak ada format field yang wajib. Tanda pengenal role `$.s`, `$.u`, `$.a` ditempatkan **di dalam string content** pada baris JSONL, bukan sebagai nama field. Sistem mendeteksi marker di mana saja dalam nilai string dan menetapkan role berdasarkan penempatannya.
 
+Setiap baris diproses menjadi format tag `<|role|> konten <|/role|>` sebelum dilatih:
+
+```
+<|system|> instruksi <|/system|>
+<|user|> pertanyaan <|/user|>
+<|assistant|> jawaban <|/assistant|>
+```
+
+Tag pembuka dan penutup **tidak ikut dievaluasi dalam loss**.
+
 | Marker | Role | Keterangan |
 |--------|------|------------|
 | `$.s` | System prompt | Instruksi awal untuk model |
 | `$.u` | User | Pesan dari pengguna |
-| `$.a` | Assistant | Balasan dari AI (dihitung dalam loss) |
+| `$.a` | Assistant | Balasan dari AI |
 
 Pengguna bebas menamai field apa pun (`content`, `text`, `message`, dll.) dan menyusun struktur JSONL. Deteksi percakapan multi-turn dilakukan dengan menghitung jumlah tanda pengenal pada setiap baris JSONL.
 
 Contoh format yang benar:
 
 ```jsonl
-{"content": "$.s Anda adalah asisten AI yang ramah dan menjawab dalam Bahasa Indonesia."}
-{"content": "$.u halo, apa kabar?"}
-{"content": "$.a Halo! Saya baik, terima kasih. Ada yang bisa saya bantu?"}
-{"content": "$.u apa itu artificial intelligence?"}
-{"content": "$.a Artificial intelligence adalah ilmu yang membuat komputer melakukan tugas yang memerlukan kecerdasan manusia."}
+{"content":"$.s"}
+{"content":"$.u"}
+{"content":"$.a"}
+{"content":"$.u"}
+{"content":"$.a"}
+{"content":"$.u"}
+{"content":"$.a"}
 ```
 
 Marker dapat muncul di field apa pun dan berulang dalam satu string untuk percakapan multi-turn. Jika tidak ada marker, JSONL akan diproses sebagai teks bebas (semua token dihitung dalam loss).

@@ -2,12 +2,20 @@
 
 const fs = require('fs');
 const path = require('path');
-const { Tokenizer, BOS, EOS, SYS, USER, ASST, END } = require('./tokenizer');
+const { Tokenizer, BOS, EOS, SYS, USER, ASST, END, TAG_SYSTEM_OPEN, TAG_SYSTEM_CLOSE, TAG_USER_OPEN, TAG_USER_CLOSE, TAG_ASSISTANT_OPEN, TAG_ASSISTANT_CLOSE } = require('./tokenizer');
 
 const ROLE_MAP = {
   system: SYS,
   user: USER,
   assistant: ASST,
+};
+
+// Pemetaan role ke tag pembuka/penutup untuk format <|role|> konten <|/role|>.
+// Tag tidak ikut dievaluasi dalam loss (mask = 0).
+const ROLE_TAGS = {
+  system: { open: TAG_SYSTEM_OPEN, close: TAG_SYSTEM_CLOSE },
+  user: { open: TAG_USER_OPEN, close: TAG_USER_CLOSE },
+  assistant: { open: TAG_ASSISTANT_OPEN, close: TAG_ASSISTANT_CLOSE },
 };
 
 // Marker kustom di dalam string content: $.s=system, $.u=user, $.a=assistant.
@@ -196,18 +204,30 @@ function encodeConversation(messages, tokenizer, lossOn) {
   for (const turn of messages) {
     const role = String(turn.role || 'user').toLowerCase();
     const content = String(turn.content || turn.text || '');
-    const roleId = ROLE_MAP[role];
-    if (roleId == null) {
-      // role tidak dikenal → dipetakan ke user dengan peringatan (disimpan diam di sini)
-      push([USER], 0);
+    const tags = ROLE_TAGS[role];
+    if (tags) {
+      // Tag pembuka (tidak ikut loss)
+      push([tags.open], 0);
+      // Konten — loss tergantung mode
+      const contentTokens = tokenizer.encode(content, false);
+      const isAssistant = role === 'assistant';
+      let loss = 0;
+      if (lossOn === 'all') {
+        loss = 1; // semua konten dihitung dalam loss
+      } else if (lossOn === 'assistant') {
+        loss = isAssistant ? 1 : 0; // hanya assistant
+      }
+      push(contentTokens, loss);
+      // Tag penutup (tidak ikut loss)
+      push([tags.close], 0);
     } else {
-      push([roleId], 0);
+      // role tidak dikenal → treat sebagai user
+      push([TAG_USER_OPEN], 0);
+      const contentTokens = tokenizer.encode(content, false);
+      const loss = lossOn === 'all' ? 1 : 0;
+      push(contentTokens, loss);
+      push([TAG_USER_CLOSE], 0);
     }
-    const contentTokens = tokenizer.encode(content, false);
-    const isAssistant = role === 'assistant';
-    const loss = isAssistant && lossOn === 'assistant' ? 1 : 0;
-    push(contentTokens, loss);
-    push([END], 0);
   }
   push([EOS], 0);
   return { stream, mask };
@@ -567,7 +587,7 @@ async function* parseDatasetStreaming(inputPath, options = {}) {
   for (const filePath of files) {
     const format = options.format || detectFormat(filePath);
     const fileSize = fs.statSync(filePath).size;
-    const useStreaming = fileSize > 100 * 1024 * 1024; // > 100MB
+    const useStreaming = fileSize > 50 * 1024 * 1024; // > 50MB
     
     if (useStreaming && format === 'jsonl') {
       // Streaming untuk JSONL besar
@@ -695,6 +715,242 @@ async function* parseDatasetStreaming(inputPath, options = {}) {
   };
 }
 
+const CHUNK_MIN = 1 * 1024 * 1024;   // 1 MB
+const CHUNK_MAX = 10 * 1024 * 1024;  // 10 MB
+
+// Pecah file menjadi chunk yang tidak memotong mid-word (teks) atau mid-line (JSONL).
+// Mengembalikan array of { start, end, size, data }.
+function chunkFile(filePath, options = {}) {
+  const format = options.format || detectFormat(filePath);
+  const text = fs.readFileSync(filePath, 'utf-8');
+  const fileSize = Buffer.byteLength(text, 'utf-8');
+  const isJsonl = format === 'jsonl';
+  const isText = format === 'text';
+
+  // Jika file kecil, satu chunk saja.
+  if (fileSize <= CHUNK_MAX) {
+    return [{ start: 0, end: text.length, size: fileSize, data: text }];
+  }
+
+  const chunks = [];
+  let pos = 0;
+
+  while (pos < text.length) {
+    const remainingChars = text.length - pos;
+    // Estimasi: 1 karakter ≈ 1-4 byte UTF-8. Gunakan 2 byte sebagai perkalian aman.
+    let targetChars = Math.min(Math.floor(CHUNK_MAX / 2), remainingChars);
+    let endPos = pos + targetChars;
+    if (endPos > text.length) endPos = text.length;
+
+    let chunkText = text.slice(pos, endPos);
+    let cutPos = chunkText.length;
+
+    // Cari potongan aman: tidak memotong kata atau baris.
+    if (isJsonl) {
+      const lastNewline = chunkText.lastIndexOf('\n');
+      if (lastNewline !== -1) {
+        cutPos = lastNewline + 1; // include newline
+      }
+    } else if (isText) {
+      const lastSpace = chunkText.lastIndexOf(' ');
+      const lastNewline = chunkText.lastIndexOf('\n');
+      cutPos = Math.max(lastSpace, lastNewline) + 1;
+      if (cutPos <= 0) cutPos = chunkText.length;
+    }
+
+    // Pastikan chunk tidak terlalu kecil (kecuali chunk terakhir).
+    const chunkByteSize = Buffer.byteLength(chunkText.slice(0, cutPos), 'utf-8');
+    if (chunkByteSize < CHUNK_MIN && pos + cutPos < text.length) {
+      cutPos = Math.min(chunkText.length, cutPos + Math.floor(CHUNK_MIN / 2));
+    }
+
+    const finalChunk = chunkText.slice(0, cutPos);
+    chunks.push({
+      start: pos,
+      end: pos + cutPos,
+      size: Buffer.byteLength(finalChunk, 'utf-8'),
+      data: finalChunk,
+    });
+    pos += cutPos;
+  }
+
+  return chunks;
+}
+
+// Proses dataset dengan sistem chunking berurutan.
+// Load Chunk 1 → Training → Load Chunk 2 → Training → dst.
+// Mengembalikan async generator yang yield { stream, lossMask, chunkIndex, done, meta }.
+async function* parseDatasetChunked(inputPath, options = {}) {
+  const files = collectFiles(inputPath, { recursive: options.recursive, extensions: options.extensions });
+
+  if (files.length === 0) {
+    throw new Error('Tidak ada file yang ditemukan di: ' + inputPath);
+  }
+
+  const lossOn = options.lossOn || 'assistant';
+  const tokenizer = options.tokenizer || new Tokenizer({ vocabCap: options.vocabCap || 0 });
+  let recordCount = 0;
+  let badLines = 0;
+  let roleAware = false;
+
+  for (const filePath of files) {
+    const format = options.format || detectFormat(filePath);
+    const fileSize = fs.statSync(filePath).size;
+    const useChunking = fileSize > CHUNK_MIN && (format === 'jsonl' || format === 'text');
+
+    if (useChunking) {
+      const chunks = chunkFile(filePath, { format });
+      let chunkIndex = 0;
+
+      for (const chunk of chunks) {
+        const stream = [];
+        const mask = [];
+
+        if (format === 'jsonl') {
+          const lines = chunk.data.split(/\r?\n/);
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (trimmed.length === 0) continue;
+            let obj;
+            try {
+              obj = JSON.parse(trimmed);
+            } catch (_) {
+              badLines++;
+              continue;
+            }
+            recordCount++;
+            const records = extractRecords(obj, options.schema);
+            for (const rec of records) {
+              if (rec == null || typeof rec !== 'object') continue;
+              if (isRoleAware(rec)) roleAware = true;
+              const enc = encodeJsonlRecord(rec, tokenizer, options.schema, lossOn);
+              for (let i = 0; i < enc.stream.length; i++) {
+                stream.push(enc.stream[i]);
+                mask.push(enc.mask[i]);
+              }
+            }
+          }
+        } else {
+          // text
+          const lines = chunk.data.split(/\r?\n/);
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (trimmed.length === 0) continue;
+            recordCount++;
+            const enc = encodePlainText(trimmed, tokenizer);
+            for (let i = 0; i < enc.stream.length; i++) {
+              stream.push(enc.stream[i]);
+              mask.push(enc.mask[i]);
+            }
+          }
+        }
+
+        if (stream.length > 0) {
+          yield {
+            stream: Int32Array.from(stream),
+            lossMask: Uint8Array.from(mask),
+            chunkIndex,
+            chunkSize: chunk.size,
+            done: false,
+          };
+          chunkIndex++;
+        }
+      }
+    } else {
+      // File kecil atau non-JSONL/text: proses seluruhnya sekaligus.
+      const text = readTextFile(filePath);
+      const stream = [];
+      const mask = [];
+
+      if (format === 'jsonl') {
+        const lines = text.split(/\r?\n/);
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (trimmed.length === 0) continue;
+          let obj;
+          try {
+            obj = JSON.parse(trimmed);
+          } catch (_) {
+            badLines++;
+            continue;
+          }
+          recordCount++;
+          if (hasCustomMarkers(obj)) roleAware = true;
+          else if (isRoleAware(obj)) roleAware = true;
+          const enc = encodeJsonlRecord(obj, tokenizer, options.schema, lossOn);
+          for (let i = 0; i < enc.stream.length; i++) {
+            stream.push(enc.stream[i]);
+            mask.push(enc.mask[i]);
+          }
+        }
+      } else if (format === 'csv') {
+        const { rows } = parseCsv(text);
+        for (const row of rows) {
+          recordCount++;
+          if (isRoleAware(row)) roleAware = true;
+          const enc = encodeJsonlRecord(row, tokenizer, options.schema, lossOn);
+          for (let i = 0; i < enc.stream.length; i++) {
+            stream.push(enc.stream[i]);
+            mask.push(enc.mask[i]);
+          }
+        }
+      } else if (format === 'xml') {
+        const records = parseXml(text);
+        for (const rec of records) {
+          recordCount++;
+          if (isRoleAware(rec)) roleAware = true;
+          const enc = encodeJsonlRecord(rec, tokenizer, options.schema, lossOn);
+          for (let i = 0; i < enc.stream.length; i++) {
+            stream.push(enc.stream[i]);
+            mask.push(enc.mask[i]);
+          }
+        }
+      } else {
+        const lines = text.split(/\r?\n/);
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (trimmed.length === 0) continue;
+          recordCount++;
+          const enc = encodePlainText(trimmed, tokenizer);
+          for (let i = 0; i < enc.stream.length; i++) {
+            stream.push(enc.stream[i]);
+            mask.push(enc.mask[i]);
+          }
+        }
+      }
+
+      if (stream.length > 0) {
+        yield {
+          stream: Int32Array.from(stream),
+          lossMask: Uint8Array.from(mask),
+          chunkIndex: 0,
+          chunkSize: fileSize,
+          done: true,
+        };
+      }
+    }
+  }
+
+  // Final yield with metadata
+  yield {
+    stream: new Int32Array(0),
+    lossMask: new Uint8Array(0),
+    chunkIndex: -1,
+    chunkSize: 0,
+    done: true,
+    meta: {
+      V: tokenizer.vocabSize,
+      format: files.length === 1 ? (options.format || detectFormat(files[0])) : 'mixed',
+      roleAware,
+      recordCount,
+      badLines,
+      tokenizer,
+      files,
+      totalFiles: files.length,
+    },
+  };
+}
+
 module.exports = {
   detectFormat,
   parseCsv,
@@ -710,9 +966,12 @@ module.exports = {
   readTextFile,
   parseDataset,
   parseDatasetStreaming,
+  parseDatasetChunked,
+  chunkFile,
   batchIterator,
   estimateTokens,
   collectFiles,
   isBinaryFile,
   BOS, EOS, SYS, USER, ASST, END,
+  TAG_SYSTEM_OPEN, TAG_SYSTEM_CLOSE, TAG_USER_OPEN, TAG_USER_CLOSE, TAG_ASSISTANT_OPEN, TAG_ASSISTANT_CLOSE,
 };

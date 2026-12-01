@@ -10,9 +10,17 @@ const SYS = 4;
 const USER = 5;
 const ASST = 6;
 const END = 7;
-const SPECIAL_COUNT = 8;
+// Tag role untuk format dataset <|role|> konten <|/role|> (ID 8-13, tidak ikut dalam loss).
+const TAG_SYSTEM_OPEN = 8;
+const TAG_SYSTEM_CLOSE = 9;
+const TAG_USER_OPEN = 10;
+const TAG_USER_CLOSE = 11;
+const TAG_ASSISTANT_OPEN = 12;
+const TAG_ASSISTANT_CLOSE = 13;
+const SPECIAL_COUNT = 14;
 
 const ROLE_SPECIAL_TOKENS = ['<sys>', '<user>', '<asst>', '<end>'];
+const ROLE_TAG_TOKENS = ['<|system|>', '<|/system|>', '<|user|>', '<|/user|>', '<|assistant|>', '<|/assistant|>'];
 const SPECIAL_TOKEN_IDS = new Map([
   ['<pad>', PAD],
   ['Unknown', UNK],
@@ -22,6 +30,12 @@ const SPECIAL_TOKEN_IDS = new Map([
   ['<user>', USER],
   ['<asst>', ASST],
   ['<end>', END],
+  ['<|system|>', TAG_SYSTEM_OPEN],
+  ['<|/system|>', TAG_SYSTEM_CLOSE],
+  ['<|user|>', TAG_USER_OPEN],
+  ['<|/user|>', TAG_USER_CLOSE],
+  ['<|assistant|>', TAG_ASSISTANT_OPEN],
+  ['<|/assistant|>', TAG_ASSISTANT_CLOSE],
 ]);
 const SPECIAL_TOKENS = Array.from(SPECIAL_TOKEN_IDS.keys());
 
@@ -210,4 +224,4 @@ class Tokenizer {
   }
 }
 
-module.exports = { Tokenizer, PAD, UNK, BOS, EOS, SYS, USER, ASST, END, SPECIAL_COUNT, tokenize, detokenize };
+module.exports = { Tokenizer, PAD, UNK, BOS, EOS, SYS, USER, ASST, END, TAG_SYSTEM_OPEN, TAG_SYSTEM_CLOSE, TAG_USER_OPEN, TAG_USER_CLOSE, TAG_ASSISTANT_OPEN, TAG_ASSISTANT_CLOSE, SPECIAL_COUNT, tokenize, detokenize };

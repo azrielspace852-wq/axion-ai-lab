@@ -21,6 +21,10 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 - **Flag baru `train`**: `--quiet` / `-q` / `--silent` untuk mengurangi output log (hanya error dan ringkasan akhir).
 - **Flag baru `config`**: `--web` untuk output format yang kompatibel dengan versi web.
 - **Cache tokenizer**: `prepareTokenizer()` sekarang menyimpan tokenizer ke memori (cache) berdasarkan path dataset + vocabCap + schema, sehingga tidak perlu rebuild tokenizer pada setiap pelatihan ulang dengan dataset yang sama.
+- **Format tag `<|role|>`**: Dataset sekarang diproses dengan format tag `<|system|>`, `<|user|>`, `<|assistant|>` dan penutup `<|/system|>`, `<|/user|>`, `<|/assistant|>`. Tag pembuka/penutup tidak ikut dievaluasi dalam loss.
+- **Mode loss**: Dua mode perhitungan loss — `assistant` (hanya konten assistant) dan `all` (semua konten semua role).
+- **Sistem chunking dataset**: Ambang streaming diubah dari >100 MB menjadi >50 MB. Ukuran chunk minimal 1 MB dan maksimal 10 MB. Algoritma tidak memotong mid-word (teks) atau mid-line (JSONL). Antrian berurutan: Load Chunk 1 → Training → Load Chunk 2 → Training.
+- **Flag `--for-model`** pada `config fine-tune`: Membaca base model ZIP dan secara otomatis generate konfigurasi dengan parameter yang disamakan (vocabSize, contextWindow, dModel, feedForward, nLayers, nHeads, architectureType, positionEmbedding, normalization, activation, weightTying, learningRate).
 - **Dokumentasi baru**: `COMMANDS.md`, `CONFIG.md`, `DATASET.md`, `QUICKSTART.md`.
 
 ### Diperbaiki
