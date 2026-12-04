@@ -20,6 +20,20 @@ Roadmap berikut merencanakan pengembangan fitur dan perbaikan untuk versi mendat
 
 ---
 
+### 1b. NewLine sebagai Token (Tokenizer)
+**Tujuan:** Memungkinkan karakter newline (`\n`) dihitung sebagai token dalam tokenisasi, bukan diabaikan sebagai whitespace.
+
+**Cakupan:**
+- Tambah token spesial `<newline>` (atau `\n`) ke daftar `SPECIAL_TOKEN_IDS` di `tokenizer.js`.
+- Ubah regex `TOKEN_RE` agar mencocokkan newline sebagai token terpisah, atau tangani newline secara manual dalam fungsi `tokenize()`.
+- Opsi konfigurasi `treatNewlineAsToken` (default: `false`) untuk mengaktifkan/menonaktifkan perilaku ini.
+- Saat diaktifkan, setiap newline dalam dataset akan menghasilkan satu token terpisah dalam output tokenisasi.
+- Validasi: pastikan detokenisasi dapat merekonstruksi newline dengan benar dari token `<newline>`.
+
+**Status:** Belum diimplementasi
+
+---
+
 ### 2. Gradient Accumulation
 **Tujuan:** Meningkatkan kecepatan training dan efisiensi memory dengan mengakumulasi gradient selama beberapa batch sebelum melakukan update bobot.
 
