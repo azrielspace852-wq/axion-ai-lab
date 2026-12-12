@@ -1,0 +1,29 @@
+{
+  "mode": "fine-tune",
+  "modelName": "test-scale-off",
+  "outputDir": "./models",
+  "baseModel": "./models/test-tiny.bin",
+  "dataset": "data/train-long.txt",
+  "format": "text",
+  "architectureType": "context-mlp",
+  "vocabCap": 1000,
+  "contextWindow": 128,
+  "dModel": 32,
+  "feedForward": 64,
+  "nLayers": 1,
+  "nHeads": 2,
+  "positionEmbedding": "none",
+  "normalization": "none",
+  "activation": "tanh",
+  "weightTying": true,
+  "learningRate": 0.01,
+  "batchSize": 2,
+  "epochs": 1,
+  "steps": 0,
+  "checkpointEvery": 0,
+  "scaleParams": false,
+  "freeze": {
+    "embedding": false,
+    "lmHead": false
+  }
+}

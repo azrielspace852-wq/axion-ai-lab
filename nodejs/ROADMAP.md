@@ -106,15 +106,13 @@ ai-lab config fine-tune --for-model models/test-tiny.bin --out config/fine-tune.
 Dari validasi semua 7 item utama di ROADMAP.md terhadap kode aktual di `ai-lab/nodejs/src/`:
 
 ### 🥇 Prioritas 1 — Tutup Kesenjangan: Item 5 (Toggle Context Window / `scaleParams`)
-**Status**: Belum diimplementasi di kode (hanya ada di dokumentasi ROADMAP).
-**Alasan**: Jika user mencoba `--no-scale-params` sekarang, fitur akan error karena tidak ada di `config.js` atau `train.js`.
-**Aksi**: Implementasi field `scaleParams` di config JSON + logika di `config.js` dan `train.js`.
-**File**: `src/commands/config.js`, `src/engine/train.js`
+**Status**: ✅ SELESAI diimplementasi.
+**Hasil**: Field `scaleParams` (default `true`) divalidasi di `validateConfig`, ada di kedua template `config.js`, dan dipakai di fine-tune `train.js`: saat contextWindow naik, dModel & nHeads naik otomatis (faktor √rasio, dModel selalu habis dibagi nHeads). `scaleParams: false` / flag `--no-scale-params` mengubah contextWindow saja. CLI: `ai-lab config fine-tune --context-window 8192 --no-scale-params`.
+**File**: `src/commands/config.js`, `src/engine/train.js`, `src/i18n.js`, `src/commands/help.js`
 
 ### 🥈 Prioritas 2 — Isi `AUDIT.md` (Item 3 Backlog)
-**Status**: File `AUDIT.md` dibuat tapi masih kosong (placeholder).
-**Alasan**: Setiap bug yang ditemukan selama audit source code harus dicatat di sini.
-**Aksi**: Audit seluruh source code dan catat temuan di `AUDIT.md`.
+**Status**: ✅ SELESAI — audit pertama dilakukan.
+**Hasil**: 7 temuan (2 kritis, 4 sedang, 1 ringan), semuanya sudah diperbaiki. Detail lengkap di `AUDIT.md`: NaN pembagian nol pada loss, reinit bobot tidak lengkap saat fine-tune, config tersimpan `undefined`, dataset kosong tidak ditolak, interval log tidak stabil, dan kesenjangan `scaleParams`.
 **File**: `AUDIT.md`
 
 ### 🥉 Prioritas 3 — Fitur Backlog (Bertahap)

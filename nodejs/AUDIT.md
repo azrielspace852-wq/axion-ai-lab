@@ -1,40 +1,28 @@
 # AUDIT — Hasil Audit Kode Sumber AXION AI Lab CLI
 
-File ini mencatat semua bug, error, dan risiko yang ditemukan selama audit source code. Setiap entri mencakup lokasi, deskripsi, tingkat keparentaan, dan status perbaikan.
+File ini mencatat semua bug, error, dan risiko yang ditemukan selama audit source code. Setiap entri mencakup lokasi, deskripsi, tingkat keparahan, dan status perbaikan.
 
-## Format Entri
+## Ringkasan
 
-| # | File | Baris | Deskripsi | Tingkat | Status |
-|---|------|-------|-----------|---------|--------|
+| Tingkat | Ditemukan | Diperbaiki |
+|---------|-----------|------------|
+| Kritis  | 2         | 2          |
+| Sedang  | 4         | 4          |
+| Ringan  | 1         | 1          |
 
 ## Entri Audit
 
-| 1 | `ai-lab/nodejs/src/engine/train.js` | Baris 278-285 | Validasi `maxSteps` di awal iterasi batch mencegah overshoot. Status: ✅ SELESAI (diperbaiki). |
-|---|-----------------------------------|-------------|------------------------------------------------------------------------------------------|
-| 2 | `ai-lab/nodejs/src/engine/dataset.js` | Baris 194-260 | `encodeConversation` menggunakan format tag `<|role|>` dan mode loss "assistant"/"all". Status: ✅ SELESAI. |
-| 3 | `ai-lab/nodejs/src/engine/dataset.js` | Baris 728-978 | Fungsi `chunkFile()` dan `parseDatasetChunked()` implementasi chunking >50MB, 1-10MB/chunk. Status: ✅ SELESAI. |
-| 4 | `ai-lab/nodejs/src/commands/config.js` | Baris 79-135 | Flag `--for-model` membaca base model ZIP dan generate config dengan parameter yang disamakan. Status: ✅ SELESAI. |
-| 5 | `ai-lab/nodejs/src/commands/train.js` | Baris 36-45 | Flag `--no-interactive`, `--quiet`, `--silent`, `--force` — melewati konfirmasi interaktif. Status: ✅ SELESAI. |
-| 6 | `ai-lab/nodejs/src/engine/tokenizer.js` | Baris 45 | Regex `TOKEN_RE` mengabaikan whitespace (newline tidak menjadi token). Status: ✅ SELESAI. |
-| 7 | `ai-lab/nodejs/src/commands/help.js` | Seluruh file | Dokumentasi flag baru (`--no-interactive`, `--quiet`, `--silent`, `--for-model`). Status: ✅ SELESAI. |
-| 8 | `ai-lab/nodejs/src/engine/train.js` | Baris 55-62 (sebelum perbaikan) | **Bug lama**: Konfigurasi baru (contextWindow, dModel, dll.) tidak diterapkan saat fine-tune dengan baseModel. Status: ✅ SUDAH DI-PERBAIKI. |
-| 9 | `ai-lab/nodejs/src/engine/model.js` | Baris 556 | Error `randn is not a function` — `randn` dan `zeros` tidak diekspor. Status: ✅ SUDAH DI-PERBAIKI (dieksport ke module.exports). |
-| 10 | `ai-lab/nodejs/examples/example.jsonl` | Seluruh file | Dibersihkan: hanya `{"content":"$.s"}`, `{"content":"$.u"}`, `{"content":"$.a"}` tanpa teks tambahan. Status: ✅ SELESAI. |
-| 11 | `ai-lab/nodejs/src/engine/train.js` | Baris 196 | **CRITICAL**: Item 5 ROADMAP.md — Toggle `scaleParams` saat menaik context window. **BELUM DIIMPLEMENTASI** — field `scaleParams` tidak ada di kode, hanya di dokumentasi ROADMAP.md. Tingkat: HIGH. Status: ❌ BELUM DIMPLEMENTASI. |
-| 12 | `ai-lab/nodejs/src/engine/train.js` | Baris 280-285 | Validasi `steps` tidak boleh melebihi `stepsPerEpoch * epochs`. Status: ✅ SUDAH DITAMBAH. |
-| 13 | `ai-lab/nodejs/src/engine/dataset.js` | Baris 240-260 | Mode loss "assistant": hanya konten di dalam `<|assistant|>...</|assistant|`. Mode "all": semua konten. Status: ✅ SELESAI. |
-| 14 | `ai-lab/nodejs/src/engine/dataset.js` | Baris 60-65 | Ambang streaming diubah dari >100MB menjadi >50MB. Status: ✅ SELESAI. |
-| 15 | `ai-lab/nodejs/src/engine/dataset.js` | Baris 690-728 | Fungsi `chunkFile()` dan `parseDatasetChunked()` diekspor. Status: ✅ SELESAI. |
+| # | File | Lokasi | Deskripsi | Tingkat | Status |
+|---|------|--------|-----------|---------|--------|
+| 1 | src/engine/train.js | loop training (loss) | Pembagian dengan nol: `lossSum / used` menghasilkan NaN saat seluruh token dalam batch memiliki lossWeight 0 (mis. dataset role-aware tanpa konten assistant dengan `lossOn: "assistant"`). NaN meracuni lossEma, totalLoss, dan metadata loss yang tersimpan di paket model. | Kritis | ✅ Diperbaiki — `used > 0 ? lossSum / used : 0` |
+| 2 | src/engine/train.js | fine-tune (reinit bobot) | Reinitialisasi bobot hanya menangani context-mlp + perubahan contextWindow. Perubahan dModel/feedForward (context-mlp) atau perubahan dimensi apa pun (transformer) membuat bobot & state Adam tidak cocok dengan dimensi baru → forward pass menghasilkan sampah atau crash. | Kritis | ✅ Diperbaiki — model dibangun ulang via `createModel()` saat dimensi apa pun berubah (cw, dModel, feedForward, nLayers, nHeads), sehingga bobot DAN state Adam selalu konsisten |
+| 3 | src/engine/train.js | checkpoint & paket final | Config yang tersimpan memakai `cfg.dModel`/`cfg.feedForward` (nilai mentah config, bisa `undefined` saat fine-tune tanpa field tersebut) alih-alih dimensi aktual model. | Sedang | ✅ Diperbaiki — menyimpan `model.D`, `model.H`, dan `model.V` |
+| 4 | src/engine/train.js | sebelum loop training | Dataset kosong/terlalu pendek tidak ditolak: training "selesai" dengan 0 step dan menyimpan model bobot acak dengan loss null. | Sedang | ✅ Diperbaiki — guard `err_dataset_empty` dan `err_dataset_too_short` (minimal `contextWindow + 1` token) |
+| 5 | src/engine/train.js | log progress | Interval log `step % Math.floor(epochCount/10)` berubah setiap step (epochCount terus bertambah) → log tampil tidak beraturan. | Ringan | ✅ Diperbaiki — `logEvery` tetap, dihitung dari `stepsPerEpoch` |
+| 6 | src/engine/train.js | fine-tune (scaleParams) | Fitur toggle context window (ROADMAP Item 5) belum diimplementasi: `scaleParams` tidak dikenali di validateConfig/config.js/train.js. | Sedang (kesenjangan) | ✅ Diimplementasi — default `true`: dModel & nHeads naik otomatis saat contextWindow naik (faktor √rasio); `false` / `--no-scale-params`: hanya contextWindow yang berubah |
 
-## Ringkasan Audit
+## Catatan
 
-- **Total Entri**: 15
-- **✅ Selesai/Diverifikasi**: 14 entri
-- **❌ Belum Diiimplementasi**: 1 entri (Item 10 — Toggle `scaleParams`)
-- **Catatan Penting**: Item 10 (Toggle Context Window `scaleParams`) adalah kesenjangan antara ROADMAP.md dan implementasi kode yang harus segera ditangani.
-
-## Prioritas Perbaikan
-
-1. **Tinggi**: Implementasi Toggle `scaleParams` di `config.js` dan `train.js` (melihat ROADMAP.md Item 5)
-2. **Menengah**: Isi backlog fitur (Special Tokens, Gradient Accumulation, dll.) sesuai ROADMAP.md Tahap 3
-3. **Rendah**: Dokumentasi detail untuk fitur backlog
+- Audit dilakukan terhadap seluruh `src/engine/*.js`, `src/commands/*.js`, `src/cli.js`, `src/utils.js`, `src/i18n.js`.
+- Temuan #1, #2, #3, #5 berasal dari review independen (agent reviewer) dan diverifikasi ulang di kode sebelum diperbaiki.
+- Semua perbaikan wajib lulus `npm test` sebelum commit.

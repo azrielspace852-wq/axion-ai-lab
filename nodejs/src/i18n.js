@@ -51,6 +51,8 @@ const STRINGS = {
   err_unsupported_arch: 'Arsitektur model tidak dikenal: "{{arch}}". Gunakan context-mlp atau transformer.',
   err_training_stopped: 'Pelatihan dihentikan.',
   err_training_error: 'Pelatihan dihentikan karena kesalahan: {{detail}}',
+  err_dataset_empty: 'Dataset kosong atau tidak berisi token yang valid: {{path}}',
+  err_dataset_too_short: 'Dataset terlalu pendek ({{tokens}} token) untuk contextWindow {{cw}}. Minimal {{need}} token.',
 
   // Log pelatihan
   log_train_start: 'Memulai pelatihan {{mode}}...',
@@ -67,6 +69,9 @@ const STRINGS = {
   log_warn_dmodel_changed: 'PERINGATAN: dModel berubah dari {{old}} ke {{new}}.',
   log_warn_feedforward_changed: 'PERINGATAN: feedForward berubah dari {{old}} ke {{new}}.',
   log_warn_cw_reinit: 'PERINGATAN: Bobot Context-MLP diinisialisasi ulang karena contextWindow berubah dari {{old}} ke {{new}}.',
+  log_scale_params_applied: 'scaleParams AKTIF: contextWindow {{oldCw}}→{{newCw}}, dModel {{oldD}}→{{newD}}, nHeads {{oldHeads}}→{{newHeads}} (faktor √{{ratio}}).',
+  log_scale_params_off: 'scaleParams nonaktif: hanya contextWindow yang berubah ({{oldCw}}→{{newCw}}), dimensi model tetap.',
+  log_reinit_weights: 'Bobot model diinisialisasi ulang karena dimensi berubah ({{detail}}).',
 
   // Dataset
   ds_inspect_header: 'INSPEKSI DATASET',

@@ -46,6 +46,8 @@ function preTrainTemplate() {
     // Baru: data loading
     recursive: true,
     extensions: ['.txt', '.jsonl', '.csv', '.xml', '.md'],
+    // Toggle context window: saat contextWindow dinaikkan, dModel & nHeads ikut naik otomatis
+    scaleParams: true,
   };
 }
 
@@ -91,7 +93,23 @@ function fineTuneTemplate() {
     // Baru: data loading
     recursive: true,
     extensions: ['.txt', '.jsonl', '.csv', '.xml', '.md'],
+    // Toggle context window: true = dModel & nHeads ikut naik saat contextWindow naik
+    scaleParams: true,
   };
+}
+
+// Terapkan override CLI ke objek konfigurasi: --context-window, --no-scale-params, --scale-params.
+function applyConfigOverrides(data, args) {
+  if (args['context-window'] !== undefined) {
+    const cwNum = parseInt(args['context-window'], 10);
+    if (Number.isSafeInteger(cwNum) && cwNum >= 2) {
+      data.contextWindow = cwNum;
+    } else {
+      console.error(C.red('Nilai --context-window tidak valid: ') + args['context-window']);
+    }
+  }
+  if (args['no-scale-params']) data.scaleParams = false;
+  else if (args['scale-params']) data.scaleParams = true;
 }
 
 function run(args) {
@@ -133,6 +151,7 @@ function run(args) {
       data.activation = mc.activation || data.activation;
       data.weightTying = mc.weightTying !== undefined ? mc.weightTying : data.weightTying;
       data.learningRate = mc.learningRate || data.learningRate;
+      applyConfigOverrides(data, args);
       const json = JSON.stringify(data, null, 2) + '\n';
       if (out) {
         writeJsonSafe(out, data);
@@ -148,7 +167,8 @@ function run(args) {
   }
 
   const data = type === 'fine-tune' ? fineTuneTemplate() : preTrainTemplate();
-  
+  applyConfigOverrides(data, args);
+
   if (webFormat) {
     // Format kompatibel dengan versi web (field yang sama, urutan standar)
     const webData = { ...data };

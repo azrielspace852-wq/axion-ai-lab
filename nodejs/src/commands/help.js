@@ -49,6 +49,9 @@ function run(args) {
   console.log('  Menghasilkan template konfigurasi JSON lengkap dengan semua field.');
   console.log('  --out, -o  : Simpan ke file (default: stdout)');
   console.log('  --web      : Format kompatibel versi web (tanpa field mode)');
+  console.log('  --context-window <n> : Override contextWindow di config hasil');
+  console.log('  --no-scale-params    : scaleParams=false (contextWindow naik tanpa memperbesar model)');
+  console.log('  --scale-params       : scaleParams=true (default: dModel & nHeads ikut naik)');
   console.log('');
   console.log(C.bold(C.cyan('dataset <inspect|validate> <path> [--recursive] [--ext <ext>]')));
   console.log('  inspect  : Tampilkan statistik dataset (baris, token, format, role-aware)');

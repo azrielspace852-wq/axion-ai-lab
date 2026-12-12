@@ -80,6 +80,9 @@ function validateConfig(cfg, label) {
   if (cfg.extensions !== undefined && !Array.isArray(cfg.extensions)) {
     throw new Error(prefix + ': extensions harus array string.');
   }
+  if (cfg.scaleParams !== undefined && typeof cfg.scaleParams !== 'boolean') {
+    throw new Error(prefix + ': scaleParams harus boolean.');
+  }
   const V = Math.max(4, cfg.vocabCap);
   const transformer = cfg.architectureType === 'transformer';
   let params = transformer
@@ -166,11 +169,31 @@ function train(mode, configPath, options = {}) {
     // Ini memastikan contextWindow, dModel, feedForward, dll. selalu ikut berubah
     // sesuai konfigurasi yang baru diubah pengguna.
     const oldCw = model.cw;
-    const newCw = cfg.contextWindow || model.cw;
     const oldD = model.D;
-    const newD = cfg.dModel || model.D;
     const oldH = model.H;
+    const oldHeads = model.nHeads;
+    let newCw = cfg.contextWindow || model.cw;
+    let newD = cfg.dModel || model.D;
     const newH = cfg.feedForward || model.H;
+    let newHeads = cfg.nHeads || model.nHeads;
+
+    // scaleParams (default true): saat contextWindow DINAIKKAN, dModel dan nHeads
+    // ikut naik otomatis (faktor akar rasio) agar kapasitas model terjaga.
+    // Set "scaleParams": false di config (atau --no-scale-params saat generate
+    // config) untuk mengubah contextWindow saja tanpa memperbesar model.
+    const scaleParams = cfg.scaleParams !== false;
+    if (scaleParams && newCw > oldCw) {
+      const factor = Math.sqrt(newCw / oldCw);
+      newD = Math.max(newD, Math.round(oldD * factor));
+      newHeads = Math.max(newHeads, Math.round(oldHeads * factor));
+      if (newD % newHeads !== 0) newD = Math.ceil(newD / newHeads) * newHeads;
+      log(t('log_scale_params_applied', {
+        oldCw, newCw, oldD, newD, oldHeads, newHeads,
+        ratio: (newCw / oldCw).toFixed(2),
+      }));
+    } else if (!scaleParams && newCw !== oldCw) {
+      log(t('log_scale_params_off', { oldCw, newCw }));
+    }
 
     if (newCw !== oldCw) {
       log(t('log_warn_cw_changed', { old: oldCw, new: newCw }));
@@ -182,58 +205,47 @@ function train(mode, configPath, options = {}) {
       log(t('log_warn_feedforward_changed', { old: oldH, new: newH }));
     }
 
-    // Perbarui properti model agar refleksi konfigurasi baru.
-    model.cw = newCw;
-    model.D = newD;
-    model.H = newH;
-    model.lr = cfg.learningRate || model.lr;
-    model.architectureType = cfg.architectureType || model.architectureType;
-    model.positionEmbedding = cfg.positionEmbedding || model.positionEmbedding;
-    model.normalization = cfg.normalization || model.normalization;
-    model.activation = cfg.activation || model.activation;
-    model.weightTying = cfg.weightTying !== undefined ? !!cfg.weightTying : model.weightTying;
-    model.nLayers = cfg.nLayers || model.nLayers;
-    model.nHeads = cfg.nHeads || model.nHeads;
+    // Deteksi perubahan dimensi yang memengaruhi bentuk bobot.
+    const shapeChanged = newCw !== oldCw || newD !== oldD || newH !== oldH ||
+      (cfg.nLayers !== undefined && cfg.nLayers !== model.nLayers) ||
+      newHeads !== oldHeads;
+
+    if (shapeChanged) {
+      // Bangun ulang model dari awal dengan dimensi baru: semua bobot DAN state
+      // Adam (m/v) dijamin konsisten dengan ukuran baru. Ini menggantikan reinit
+      // parsial lama yang hanya menangani context-mlp + contextWindow.
+      log(t('log_reinit_weights', {
+        detail: 'cw ' + oldCw + '->' + newCw + ', dModel ' + oldD + '->' + newD +
+          ', feedForward ' + oldH + '->' + newH + ', heads ' + oldHeads + '->' + newHeads,
+      }));
+      model = createModel({
+        architectureType: cfg.architectureType || model.architectureType,
+        vocabSize: model.V,
+        contextWindow: newCw,
+        dModel: newD,
+        feedForward: newH,
+        nLayers: cfg.nLayers || model.nLayers,
+        nHeads: newHeads,
+        positionEmbedding: cfg.positionEmbedding || model.positionEmbedding,
+        normalization: cfg.normalization || model.normalization,
+        activation: cfg.activation || model.activation,
+        weightTying: cfg.weightTying !== undefined ? !!cfg.weightTying : model.weightTying,
+        learningRate: cfg.learningRate || model.lr,
+        id2tok: tokenizer.id_to_token,
+      });
+    } else {
+      // Dimensi tetap: cukup perbarui properti non-bobot.
+      model.lr = cfg.learningRate || model.lr;
+      model.architectureType = cfg.architectureType || model.architectureType;
+      model.positionEmbedding = cfg.positionEmbedding || model.positionEmbedding;
+      model.normalization = cfg.normalization || model.normalization;
+      model.activation = cfg.activation || model.activation;
+      model.weightTying = cfg.weightTying !== undefined ? !!cfg.weightTying : model.weightTying;
+    }
 
     // Validasi konsistensi vocab.
     if (tokenizer.vocabSize !== pkg.config.vocabSize) {
       log(t('log_warn_vocab_mismatch', { pkg: pkg.config.vocabSize, tok: tokenizer.vocabSize }));
-    }
-
-    // Jika context window berubah, ukuran bobot Context-MLP (W1) tidak cocok.
-    // Bobot perlu diinisialisasi ulang untuk lapisan yang terpengaruh.
-    if (newCw !== oldCw && model.architectureType === 'context-mlp') {
-      log(t('log_warn_cw_reinit', { old: oldCw, new: newCw }));
-      const { randn, zeros } = require('./model');
-      const V = model.V;
-      const D = model.D;
-      const H = model.H;
-      const K = newCw * D;
-      model.E = randn(V * D, 1 / Math.sqrt(D));
-      model.W1 = randn(K * H, 1 / Math.sqrt(K));
-      model.b1 = zeros(H);
-      model.W2 = randn(H * V, 1 / Math.sqrt(H));
-      model.b2 = zeros(V);
-      model.gE = zeros(V * D);
-      model.gW1 = zeros(K * H);
-      model.gb1 = zeros(H);
-      model.gW2 = zeros(H * V);
-      model.gb2 = zeros(V);
-      model.mE = zeros(V * D); model.vE = zeros(V * D);
-      model.mW1 = zeros(K * H); model.vW1 = zeros(K * H);
-      model.mb1 = zeros(H); model.vb1 = zeros(H);
-      model.mW2 = zeros(H * V); model.vW2 = zeros(H * V);
-      model.mb2 = zeros(V); model.vb2 = zeros(V);
-      model.ctx = new Int32Array(newCw);
-      model.hin = new Float32Array(K);
-      model.a = new Float32Array(H);
-      model.h = new Float32Array(H);
-      model.logits = new Float32Array(V);
-      model.probs = new Float32Array(V);
-      model.dlogits = new Float32Array(V);
-      model.dh = new Float32Array(H);
-      model.da = new Float32Array(H);
-      model.dhin = new Float32Array(K);
     }
   } else {
     tokenizer = prepareTokenizer(datasetPath, cfg, cfg.schema);
@@ -265,6 +277,13 @@ function train(mode, configPath, options = {}) {
     extensions: cfg.extensions,
   });
 
+  if (!data.stream || data.stream.length === 0) {
+    throw new Error(t('err_dataset_empty', { path: datasetPath }));
+  }
+  if (data.stream.length <= model.cw) {
+    throw new Error(t('err_dataset_too_short', { tokens: data.stream.length, cw: model.cw, need: model.cw + 1 }));
+  }
+
   const cw = model.cw;
   const batchSize = Math.max(1, cfg.batchSize || 8);
   const epochs = cfg.epochs || 1;
@@ -280,13 +299,14 @@ function train(mode, configPath, options = {}) {
   const totalTokens = data.stream.length;
   const stepsPerEpoch = Math.max(1, Math.floor((totalTokens - cw) / batchSize));
   const totalStepsExpected = maxSteps > 0 ? maxSteps : stepsPerEpoch * epochs;
+  const logEvery = Math.max(1, Math.floor(stepsPerEpoch / 10));
 
   log(t('log_train_start', { mode: label }));
   log(t('log_architecture', {
     arch: model.architectureType,
-    vocab: data.V,
+    vocab: model.V || data.V,
     cw,
-    d: cfg.dModel,
+    d: model.D,
     layers: model.nLayers,
     heads: model.nHeads,
   }));
@@ -306,10 +326,10 @@ function train(mode, configPath, options = {}) {
       architecture: model.architectureType,
       config: {
         architectureType: model.architectureType,
-        vocabSize: data.V,
+        vocabSize: model.V || data.V,
         contextWindow: cw,
-        dModel: cfg.dModel,
-        feedForward: cfg.feedForward,
+        dModel: model.D,
+        feedForward: model.H,
         nLayers: model.nLayers,
         nHeads: model.nHeads,
         positionEmbedding: model.positionEmbedding,
@@ -365,7 +385,7 @@ function train(mode, configPath, options = {}) {
         }
         model.t++;
         model.adam(lr, model.t, freeze);
-        const loss = lossSum / used;
+        const loss = used > 0 ? lossSum / used : 0;
         lossEma = lossEma === null ? loss : lossEma * 0.95 + loss * 0.05;
         totalLoss += loss;
         totalCount++;
@@ -373,7 +393,7 @@ function train(mode, configPath, options = {}) {
         epochLoss += loss;
         epochCount++;
 
-        if (!quiet && step % Math.max(1, Math.floor(epochCount / 10) || 1) === 0) {
+        if (!quiet && step % logEvery === 0) {
           const perp = Math.exp(Math.min(loss, 50));
           const elapsed = (Date.now() - startTime) / 1000;
           const perStep = elapsed / Math.max(1, step);
@@ -414,10 +434,10 @@ function train(mode, configPath, options = {}) {
     architecture: model.architectureType,
     config: {
       architectureType: model.architectureType,
-      vocabSize: data.V,
+      vocabSize: model.V || data.V,
       contextWindow: cw,
-      dModel: cfg.dModel,
-      feedForward: cfg.feedForward,
+      dModel: model.D,
+      feedForward: model.H,
       nLayers: model.nLayers,
       nHeads: model.nHeads,
       positionEmbedding: model.positionEmbedding,

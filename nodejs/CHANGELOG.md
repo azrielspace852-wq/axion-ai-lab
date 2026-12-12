@@ -20,6 +20,7 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 - **Flag baru `train`**: `--no-interactive` (alias `-y`/`--force`) untuk melewati konfirmasi interaktive di Notebook/Colab.
 - **Flag baru `train`**: `--quiet` / `-q` / `--silent` untuk mengurangi output log (hanya error dan ringkasan akhir).
 - **Flag baru `config`**: `--web` untuk output format yang kompatibel dengan versi web.
+- **Toggle context window (`scaleParams`)**: Field config `scaleParams` (default `true`) — saat `contextWindow` dinaikkan pada fine-tune, `dModel` dan `nHeads` naik otomatis (faktor √rasio, `dModel` selalu habis dibagi `nHeads`) agar kapasitas model terjaga. Set `scaleParams: false` untuk mengubah contextWindow saja tanpa memperbesar model. Flag CLI: `ai-lab config fine-tune --context-window 8192 --no-scale-params` (atau `--scale-params`).
 - **Cache tokenizer**: `prepareTokenizer()` sekarang menyimpan tokenizer ke memori (cache) berdasarkan path dataset + vocabCap + schema, sehingga tidak perlu rebuild tokenizer pada setiap pelatihan ulang dengan dataset yang sama.
 - **Format tag `<|role|>`**: Dataset sekarang diproses dengan format tag `<|system|>`, `<|user|>`, `<|assistant|>` dan penutup `<|/system|>`, `<|/user|>`, `<|/assistant|>`. Tag pembuka/penutup tidak ikut dievaluasi dalam loss.
 - **Mode loss**: Dua mode perhitungan loss — `assistant` (hanya konten assistant) dan `all` (semua konten semua role).
@@ -29,6 +30,11 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ### Diperbaiki
 
+- **Loss NaN (pembagian nol)**: `lossSum / used` menghasilkan NaN saat seluruh token dalam batch memiliki lossWeight 0 (mis. dataset role-aware tanpa konten assistant dengan `lossOn: "assistant"`). NaN meracuni lossEma dan metadata loss yang tersimpan. Kini loss = 0 saat tidak ada token yang dievaluasi.
+- **Reinit bobot fine-tune tidak lengkap**: Perubahan `dModel`/`feedForward` (context-mlp) atau perubahan dimensi apa pun (transformer) membuat bobot & state Adam tidak cocok dengan dimensi baru → forward pass menghasilkan sampah/crash. Kini model dibangun ulang utuh via `createModel()` saat dimensi apa pun berubah (contextWindow, dModel, feedForward, nLayers, nHeads).
+- **Config tersimpan `undefined`**: Checkpoint dan paket final menyimpan `cfg.dModel`/`cfg.feedForward` mentah (bisa `undefined` saat fine-tune tanpa field tersebut). Kini menyimpan dimensi aktual model (`model.D`, `model.H`, `model.V`).
+- **Dataset kosong/pendek tidak ditolak**: Training "selesai" dengan 0 step dan menyimpan model bobot acak dengan loss null. Kini ditolak dengan pesan jelas (`err_dataset_empty`, `err_dataset_too_short` — minimal `contextWindow + 1` token).
+- **Interval log tidak stabil**: Kondisi log `step % Math.floor(epochCount/10)` berubah setiap step sehingga log tampil tidak beraturan. Kini memakai `logEvery` tetap dari `stepsPerEpoch`.
 - **Bug fine-tune intermiten**: `loss: N/A` dan log step/epoch yang tidak muncul pada beberapa eksekusi telah diperbaiki secara permanen. Masalah disebabkan oleh pengelolaan `epochCount` dan `used` yang salah pada loop training saat semua `lossMask` bernilai 0.
 - **Load model package**: `loadModelPackage()` sekarang mengembalikan objek model yang benar (`model.model` bukan objek wrapper).
 - **Tokenizer export**: `tokenizer.json` sekarang berisi `toJSON()` lengkap (id_to_token, token_to_id, nextId, frozen, vocabCap) saat model diexport.
