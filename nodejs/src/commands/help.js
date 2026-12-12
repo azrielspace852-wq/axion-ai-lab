@@ -32,6 +32,7 @@ function run(args) {
   console.log(C.bold('CONTOH CEPAT'));
   console.log('  ai-lab config fine-tune --out config/fine-tune.json');
   console.log('  ai-lab config pre-train --web --out config/web-pretrain.json');
+  console.log('  ai-lab config --options fine-tune        Lihat semua opsi konfigurasi');
   console.log('  ai-lab dataset validate data/contoh.jsonl');
   console.log('  ai-lab dataset inspect data/multi/ --recursive --ext .txt,.jsonl');
   console.log('  ai-lab train fine-tune --config config/fine-tune.json');
@@ -45,13 +46,14 @@ function run(args) {
   console.log('');
   console.log(C.bold('DETAIL PERINTAH'));
   console.log('');
-  console.log(C.bold(C.cyan('config <pre-train|fine-tune> [--out <file>] [--web]')));
+  console.log(C.bold(C.cyan('config <pre-train|fine-tune> [--out <file>] [--web] [--options]')));
   console.log('  Menghasilkan template konfigurasi JSON lengkap dengan semua field.');
   console.log('  --out, -o  : Simpan ke file (default: stdout)');
   console.log('  --web      : Format kompatibel versi web (tanpa field mode)');
   console.log('  --context-window <n> : Override contextWindow di config hasil');
   console.log('  --no-scale-params    : scaleParams=false (contextWindow naik tanpa memperbesar model)');
   console.log('  --scale-params       : scaleParams=true (default: dModel & nHeads ikut naik)');
+  console.log('  --options            : Tampilkan semua opsi konfigurasi (boleh diikuti pre-train/fine-tune)');
   console.log('');
   console.log(C.bold(C.cyan('dataset <inspect|validate> <path> [--recursive] [--ext <ext>]')));
   console.log('  inspect  : Tampilkan statistik dataset (baris, token, format, role-aware)');

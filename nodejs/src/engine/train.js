@@ -59,9 +59,8 @@ function validateConfig(cfg, label) {
   if (cfg.warmupSteps !== undefined && (!Number.isSafeInteger(cfg.warmupSteps) || cfg.warmupSteps < 0)) {
     throw new Error(prefix + ': warmupSteps harus bilangan bulat non-negatif.');
   }
-  if (cfg.lrScheduler !== undefined && !['constant', 'cosine', 'linear'].includes(cfg.lrScheduler)) {
-    throw new Error(prefix + ': lrScheduler harus constant, cosine, atau linear.');
-  }
+  // Catatan: validasi lrScheduler/warmupSteps lanjutan (lrDecaySteps, lrDecayRate, dll.)
+  // ada di blok validasi khusus di bawah (setelah scaleParams).
   if (cfg.evalEvery !== undefined && (!Number.isSafeInteger(cfg.evalEvery) || cfg.evalEvery < 0)) {
     throw new Error(prefix + ': evalEvery harus bilangan bulat non-negatif.');
   }
@@ -82,6 +81,41 @@ function validateConfig(cfg, label) {
   }
   if (cfg.scaleParams !== undefined && typeof cfg.scaleParams !== 'boolean') {
     throw new Error(prefix + ': scaleParams harus boolean.');
+  }
+  if (cfg.specialTokens !== undefined) {
+    if (!Array.isArray(cfg.specialTokens)) {
+      throw new Error(prefix + ': specialTokens harus array string.');
+    }
+    const seen = new Set();
+    for (const st of cfg.specialTokens) {
+      const s = String(st == null ? '' : st);
+      if (s.length === 0) throw new Error(prefix + ': specialTokens tidak boleh berisi string kosong.');
+      if (seen.has(s)) throw new Error(prefix + ': specialTokens duplikat: ' + s);
+      seen.add(s);
+    }
+  }
+  if (cfg.lossOnSpecialTokens !== undefined && typeof cfg.lossOnSpecialTokens !== 'boolean') {
+    throw new Error(prefix + ': lossOnSpecialTokens harus boolean.');
+  }
+  if (cfg.treatNewlineAsToken !== undefined && typeof cfg.treatNewlineAsToken !== 'boolean') {
+    throw new Error(prefix + ': treatNewlineAsToken harus boolean.');
+  }
+  if (cfg.gradientAccumulationSteps !== undefined) {
+    if (!Number.isSafeInteger(cfg.gradientAccumulationSteps) || cfg.gradientAccumulationSteps < 1) {
+      throw new Error(prefix + ': gradientAccumulationSteps harus bilangan bulat >= 1.');
+    }
+  }
+  if (cfg.lrScheduler !== undefined && !['constant', 'cosine', 'step'].includes(cfg.lrScheduler)) {
+    throw new Error(prefix + ': lrScheduler harus "constant", "cosine", atau "step".');
+  }
+  if (cfg.warmupSteps !== undefined && (!Number.isSafeInteger(cfg.warmupSteps) || cfg.warmupSteps < 0)) {
+    throw new Error(prefix + ': warmupSteps harus bilangan bulat non-negatif.');
+  }
+  if (cfg.lrDecaySteps !== undefined && (!Number.isSafeInteger(cfg.lrDecaySteps) || cfg.lrDecaySteps < 1)) {
+    throw new Error(prefix + ': lrDecaySteps harus bilangan bulat >= 1.');
+  }
+  if (cfg.lrDecayRate !== undefined && (typeof cfg.lrDecayRate !== 'number' || cfg.lrDecayRate <= 0 || cfg.lrDecayRate > 1)) {
+    throw new Error(prefix + ': lrDecayRate harus angka dalam rentang (0, 1].');
   }
   const V = Math.max(4, cfg.vocabCap);
   const transformer = cfg.architectureType === 'transformer';
@@ -104,13 +138,21 @@ const tokenizerCache = new Map();
 
 // Bangun atau muat tokenizer dari dataset (dengan cache).
 function prepareTokenizer(datasetPath, cfg, schema) {
-  const cacheKey = datasetPath + '|' + (cfg.vocabCap || 0) + '|' + (schema || 'none');
+  const cacheKey = datasetPath + '|' + (cfg.vocabCap || 0) + '|' + (schema || 'none')
+    + '|' + ((cfg.specialTokens || []).join(','))
+    + '|' + (cfg.treatNewlineAsToken ? 'nl1' : 'nl0')
+    + '|' + (cfg.lossOnSpecialTokens ? 'ls1' : 'ls0');
   if (tokenizerCache.has(cacheKey)) {
     return tokenizerCache.get(cacheKey);
   }
 
   const { Tokenizer } = require('./tokenizer');
-  const tok = new Tokenizer({ vocabCap: cfg.vocabCap || 0 });
+  const tok = new Tokenizer({
+    vocabCap: cfg.vocabCap || 0,
+    specialTokens: cfg.specialTokens,
+    newlineAsToken: cfg.treatNewlineAsToken,
+    lossOnSpecialTokens: cfg.lossOnSpecialTokens,
+  });
   // Pass 1: baca semua teks untuk membangun vocabulary (tanpa tokenisasi penuh korpus).
   const text = require('fs').readFileSync(datasetPath, 'utf-8');
   const lines = text.split(/\r?\n/);
@@ -134,7 +176,7 @@ function prepareTokenizer(datasetPath, cfg, schema) {
   }
   const tokenize = require('./tokenizer').tokenize;
   for (const txt of texts) {
-    const toks = tokenize(txt);
+    const toks = tokenize(txt, { extraSpecial: tok.customSpecial, newlineAsToken: tok.newlineAsToken });
     for (const tkn of toks) tok.getId(tkn, true);
   }
   tokenizerCache.set(cacheKey, tok);
@@ -275,6 +317,9 @@ function train(mode, configPath, options = {}) {
     multimodal: cfg.multimodal,
     recursive: cfg.recursive,
     extensions: cfg.extensions,
+    specialTokens: cfg.specialTokens,
+    newlineAsToken: cfg.treatNewlineAsToken,
+    lossOnSpecialTokens: cfg.lossOnSpecialTokens,
   });
 
   if (!data.stream || data.stream.length === 0) {
@@ -283,6 +328,11 @@ function train(mode, configPath, options = {}) {
   if (data.stream.length <= model.cw) {
     throw new Error(t('err_dataset_too_short', { tokens: data.stream.length, cw: model.cw, need: model.cw + 1 }));
   }
+  if (tokenizer.customSpecial && tokenizer.customSpecial.size > 0) {
+    log(t('log_special_tokens', { count: tokenizer.customSpecial.size, list: Array.from(tokenizer.customSpecial).join(', ') }));
+    if (tokenizer.lossOnSpecialTokens) log(t('log_loss_on_special'));
+  }
+  if (tokenizer.newlineAsToken) log(t('log_newline_token'));
 
   const cw = model.cw;
   const batchSize = Math.max(1, cfg.batchSize || 8);
@@ -301,6 +351,30 @@ function train(mode, configPath, options = {}) {
   const totalStepsExpected = maxSteps > 0 ? maxSteps : stepsPerEpoch * epochs;
   const logEvery = Math.max(1, Math.floor(stepsPerEpoch / 10));
 
+  // LR scheduler (Tahap 4): constant | cosine | step, dengan warmup opsional.
+  const lrScheduler = cfg.lrScheduler || 'constant';
+  const warmupSteps = cfg.warmupSteps || 0;
+  const lrDecaySteps = cfg.lrDecaySteps || 1000;
+  const lrDecayRate = cfg.lrDecayRate != null ? cfg.lrDecayRate : 0.5;
+  // Gradient accumulation (Tahap 3): N batch per satu update Adam.
+  const gaSteps = Math.max(1, cfg.gradientAccumulationSteps || 1);
+  // LR efektif untuk optimizer step ke-n (optStep = model.t).
+  const effectiveLr = (optStep) => {
+    let base = lr;
+    const ts = Math.max(0, optStep - warmupSteps);
+    if (lrScheduler === 'cosine') {
+      const horizon = Math.max(1, totalStepsExpected - warmupSteps);
+      const progress = Math.min(1, ts / horizon);
+      base = lr * 0.5 * (1 + Math.cos(Math.PI * progress));
+    } else if (lrScheduler === 'step') {
+      base = lr * Math.pow(lrDecayRate, Math.floor(ts / lrDecaySteps));
+    }
+    if (warmupSteps > 0 && optStep < warmupSteps) {
+      base = lr * (optStep + 1) / warmupSteps;
+    }
+    return base;
+  };
+
   log(t('log_train_start', { mode: label }));
   log(t('log_architecture', {
     arch: model.architectureType,
@@ -312,6 +386,8 @@ function train(mode, configPath, options = {}) {
   }));
   log(t('log_params', { params: formatNumber(info.params), mem: info.estimate.toFixed(1) }));
   log(t('log_scale', { epochs, stepsPerEpoch: formatNumber(stepsPerEpoch), totalSteps: formatNumber(totalStepsExpected) }));
+  if (gaSteps > 1) log(t('log_grad_accum', { steps: gaSteps, eff: gaSteps * batchSize }));
+  if (lrScheduler !== 'constant' || warmupSteps > 0) log(t('log_lr_scheduler', { scheduler: lrScheduler, lr, warmup: warmupSteps }));
 
   let step = 0;
   let lossEma = null;
@@ -319,6 +395,7 @@ function train(mode, configPath, options = {}) {
   let totalCount = 0;
   let startTime = Date.now();
   let stopped = false;
+  let gaCounter = 0; // penghitung batch dalam grup gradient accumulation
 
   const saveCheckpoint = (tag) => {
     const pkg = {
@@ -359,7 +436,7 @@ function train(mode, configPath, options = {}) {
         if (stopped) break;
         // Cek batas maksimal step SEBELUM memproses batch — mencegah overshoot
         if (maxSteps > 0 && step >= maxSteps) { stopped = true; break; }
-        model.zeroGrads();
+        if (gaCounter === 0) model.zeroGrads(); // nol-kan gradient hanya di awal grup akumulasi
         let lossSum = 0;
         let used = 0;
         for (let b = 0; b < batch.count; b++) {
@@ -383,8 +460,13 @@ function train(mode, configPath, options = {}) {
           // Lakukan backward tanpa gradient (opsional), atau hanya lewati update.
           // Kita tetap lanjutkan ke progress bar, tapi loss akan 0.
         }
-        model.t++;
-        model.adam(lr, model.t, freeze);
+        gaCounter++;
+        if (gaCounter >= gaSteps) {
+          // Akhir grup akumulasi: satu kali update Adam dengan LR efektif dari scheduler.
+          gaCounter = 0;
+          model.t++;
+          model.adam(effectiveLr(model.t), model.t, freeze);
+        }
         const loss = used > 0 ? lossSum / used : 0;
         lossEma = lossEma === null ? loss : lossEma * 0.95 + loss * 0.05;
         totalLoss += loss;
@@ -415,6 +497,12 @@ function train(mode, configPath, options = {}) {
         if (checkpointEvery > 0 && step % checkpointEvery === 0) {
           saveCheckpoint(`step-${step}`);
         }
+      }
+      if (gaCounter > 0) {
+        // Flush grup parsial di akhir epoch agar gradient tidak terbawa ke epoch berikutnya.
+        gaCounter = 0;
+        model.t++;
+        model.adam(effectiveLr(model.t), model.t, freeze);
       }
       if (!quiet) process.stderr.write('\n');
       log(t('log_epoch', { epoch, epochs, avgLoss: (epochCount > 0 ? (epochLoss / epochCount).toFixed(4) : 'N/A') }));

@@ -48,8 +48,20 @@ try {
   TOKEN_RE = /[A-Za-zÀ-ÿ]+|[0-9]+|[^\sA-Za-zÀ-ÿ0-9]/g;
 }
 
-function tokenize(text) {
+// Varian regex dengan newline sebagai token tersendiri (treatNewlineAsToken).
+let TOKEN_RE_NL;
+try {
+  TOKEN_RE_NL = new RegExp('\\p{L}[\\p{L}\\p{M}]*|\\p{N}+|\\n|[^\\s]', 'gu');
+} catch (_) {
+  TOKEN_RE_NL = /[A-Za-zÀ-ÿ]+|[0-9]+|\n|[^\sA-Za-zÀ-ÿ0-9]/g;
+}
+
+// Opsi (opsional): { extraSpecial: Set<string> token spesial kustom, newlineAsToken: boolean }.
+function tokenize(text, opts = {}) {
   const source = String(text == null ? '' : text);
+  const extra = opts && opts.extraSpecial && typeof opts.extraSpecial[Symbol.iterator] === 'function'
+    ? Array.from(opts.extraSpecial) : [];
+  const re = opts && opts.newlineAsToken ? TOKEN_RE_NL : TOKEN_RE;
   const out = [];
   let cursor = 0;
   while (cursor < source.length) {
@@ -62,13 +74,21 @@ function tokenize(text) {
         nextToken = special;
       }
     }
+    for (const special of extra) {
+      if (!special) continue;
+      const index = source.indexOf(special, cursor);
+      if (index !== -1 && (nextIndex === -1 || index < nextIndex || (index === nextIndex && special.length > nextToken.length))) {
+        nextIndex = index;
+        nextToken = special;
+      }
+    }
     if (nextIndex === -1) {
-      const tail = source.slice(cursor).match(TOKEN_RE);
+      const tail = source.slice(cursor).match(re);
       if (tail) out.push(...tail);
       break;
     }
     if (nextIndex > cursor) {
-      const ordinary = source.slice(cursor, nextIndex).match(TOKEN_RE);
+      const ordinary = source.slice(cursor, nextIndex).match(re);
       if (ordinary) out.push(...ordinary);
     }
     out.push(nextToken);
@@ -82,10 +102,25 @@ function detokenize(tokens) {
   const noSpaceBefore = /^[,.!?;:)\]%…»”’']+$/;
   const noSpaceAfter = /^[(\[«“‘']+$/;
   let prevOpen = false;
+  let afterNewline = false;
   for (const t of tokens) {
+    if (t === '\n') {
+      // Token newline: keluarkan apa adanya, tanpa spasi di sekelilingnya.
+      out += '\n';
+      prevOpen = false;
+      afterNewline = true;
+      continue;
+    }
     if (SPECIAL_TOKEN_IDS.has(t)) continue;
     if (out === '') {
       out = t;
+      prevOpen = noSpaceAfter.test(t);
+      continue;
+    }
+    if (afterNewline) {
+      // Token pertama setelah newline tidak perlu spasi penghubung.
+      out += t;
+      afterNewline = false;
       prevOpen = noSpaceAfter.test(t);
       continue;
     }
@@ -113,11 +148,38 @@ class Tokenizer {
     this.nextId = SPECIAL_COUNT;
     this.vocabCap = options.vocabCap || 0; // 0 = tanpa batas
     this.frozen = false;
+    // Token spesial kustom yang didaftarkan pengguna (ID lanjutan setelah 0-13).
+    this.customSpecial = new Set();
+    // Opsi: newline dihitung sebagai token tersendiri (default false agar kompatibel model lama).
+    this.newlineAsToken = !!options.newlineAsToken;
+    // Opsi: token spesial kustom dihitung dalam loss (default false).
+    this.lossOnSpecialTokens = !!options.lossOnSpecialTokens;
+    if (Array.isArray(options.specialTokens)) {
+      this.registerSpecialTokens(options.specialTokens);
+    }
   }
 
-  // Apakah token adalah token spesial.
+  // Daftarkan token spesial kustom. Kosong, duplikat, dan yang bentrok dengan token bawaan diabaikan.
+  registerSpecialTokens(list) {
+    for (const tok of list) {
+      const s = String(tok == null ? '' : tok);
+      if (s.length === 0) continue;
+      if (SPECIAL_TOKEN_IDS.has(s)) continue; // sudah token bawaan
+      if (this.customSpecial.has(s)) continue;
+      this.customSpecial.add(s);
+      this.getId(s, true);
+    }
+  }
+
+  // Apakah ID merujuk token spesial kustom (bukan bawaan).
+  isCustomSpecialId(id) {
+    const tok = this.id_to_token[id];
+    return tok != null && this.customSpecial.has(tok);
+  }
+
+  // Apakah token adalah token spesial (bawaan atau kustom).
   isSpecial(token) {
-    return SPECIAL_TOKEN_IDS.has(token);
+    return SPECIAL_TOKEN_IDS.has(token) || this.customSpecial.has(token);
   }
 
   // Dapatkan ID token, buat baru jika diperlukan dan tokenizer belum frozen.
@@ -134,7 +196,7 @@ class Tokenizer {
 
   // Enkan teks menjadi array ID token.
   encode(text, addSpecial = true) {
-    const tokens = tokenize(text);
+    const tokens = tokenize(text, { extraSpecial: this.customSpecial, newlineAsToken: this.newlineAsToken });
     const ids = [];
     if (addSpecial) ids.push(BOS);
     for (const tok of tokens) ids.push(this.getId(tok, true));
@@ -186,6 +248,9 @@ class Tokenizer {
       // token_to_id disimpan sebagai array [token, id] untuk kompatibilitas JSON.
       token_to_id: Array.from(this.token_to_id.entries()),
       nextId: this.nextId,
+      customSpecial: Array.from(this.customSpecial),
+      newlineAsToken: this.newlineAsToken,
+      lossOnSpecialTokens: this.lossOnSpecialTokens,
     };
   }
 
@@ -207,6 +272,9 @@ class Tokenizer {
     }
     tok.nextId = obj.nextId != null ? obj.nextId : tok.id_to_token.length;
     tok.frozen = !!obj.frozen;
+    tok.customSpecial = new Set(Array.isArray(obj.customSpecial) ? obj.customSpecial : []);
+    tok.newlineAsToken = !!obj.newlineAsToken;
+    tok.lossOnSpecialTokens = !!obj.lossOnSpecialTokens;
     return tok;
   }
 

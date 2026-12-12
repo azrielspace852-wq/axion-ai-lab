@@ -43,9 +43,9 @@ ai-lab config fine-tune --for-model models/test-tiny.bin --out config/fine-tune.
 - `--quiet` / `-q` / `--silent`: Kurangi output log (hanya error dan ringkasan akhir).
 - `--force` / `-f`: Alias untuk `--no-interactive`.
 
-### 7. Format Token & Newline
-- Newline (`\n`) **tidak** dihitung sebagai token (diabaikan sebagai whitespace).
-- Jika perlu, user dapat menambahkan opsi `treatNewlineAsToken: true` di konfigurasi.
+### 7. Format Token & Newline — ✅ SELESAI
+- Newline (`\n`) secara default **tidak** dihitung sebagai token (diabaikan sebagai whitespace) — kompatibel dengan model lama.
+- Opsi `treatNewlineAsToken: true` di konfigurasi kini **tersedia**: newline menghasilkan token tersendiri (ID lanjutan), ikut dalam vocab, dan `detokenize` mengembalikannya apa adanya. Tersimpan di `tokenizer.json` paket model.
 
 ---
 
@@ -116,13 +116,19 @@ Dari validasi semua 7 item utama di ROADMAP.md terhadap kode aktual di `ai-lab/n
 **File**: `AUDIT.md`
 
 ### 🥉 Prioritas 3 — Fitur Backlog (Bertahap)
-**Status**: Belum ada di kode maupun ROADMAP detail.
-**Urutan**: Special Tokens → Gradient Accumulation → Multimodal → LR Scheduler → FP16 → ONNX/GGUF → Multi-GPU.
+**Status**: ✅ SELESAI untuk 5 fitur pertama (branch `development`).
+**Hasil**:
+1. **Special Tokens Registrable** — field `specialTokens: []` (array string unik, ID lanjutan setelah token bawaan 0–13), `lossOnSpecialTokens: true` membuat token kustom ikut jadi target loss. Tersimpan di `tokenizer.json` sehingga inferensi konsisten. Validasi: array string, non-kosong, tanpa duplikat.
+2. **Newline sebagai token** — `treatNewlineAsToken: true` (lihat Item 7).
+3. **Gradient Accumulation** — `gradientAccumulationSteps: N` (default 1): N batch diakumulasi sebelum satu update Adam (batch efektif ≈ N × batchSize); `zeroGrads` hanya di awal grup; grup parsial di-flush di akhir epoch.
+4. **LR Scheduler** — `lrScheduler: "constant" | "cosine" | "step"` + `warmupSteps` (LR naik linear) + `lrDecaySteps`/`lrDecayRate` (mode step). LR efektif dihitung per optimizer-step.
+5. **Fitur `--options`** — `ai-lab config --options [pre-train|fine-tune]` menampilkan tabel 44 opsi konfigurasi (nama, tipe, default, berlaku, keterangan).
+**Belum** (tetap di backlog): Multimodal penuh → FP16 → ONNX/GGUF → Multi-GPU.
+**File**: `src/engine/tokenizer.js`, `src/engine/dataset.js`, `src/engine/train.js`, `src/commands/config.js`, `src/commands/help.js`, `src/i18n.js`
 
 ---
 
 ## Versi
 
-- **Saat ini**: 1.0.0 — Implementasi fitur utama dan toggle context window.
-- **Mendatang**: 1.1.0 — Special tokens, gradient accumulation, audit code.
-- **Rencana**: 1.2.0 — Multimodal support, ONNX export, LR scheduler.
+- **Saat ini**: 1.1.0 — Special tokens, newline token, gradient accumulation, LR scheduler, `config --options`, scaleParams, audit & perbaikan bug.
+- **Rencana**: 1.2.0 — Multimodal support penuh, FP16, ONNX/GGUF export, multi-GPU.
