@@ -64,13 +64,40 @@ Roadmap berikut merencanakan pengembangan fitur dan perbaikan untuk versi mendat
 
 ---
 
+### 4. Fitur `--options` pada CLI Config
+**Tujuan:** Menampilkan semua opsi konfigurasi yang tersedia saat menjalankan `ai-lab config fine-tune`, termasuk opsi tambahan seperti multimodal, dll.
+
+**Cakupan:**
+- Tambah flag `--options` (alias `-o`) pada perintah `ai-lab config fine-tune`.
+- Saat diaktifkan, CLI menampilkan daftar lengkap opsi konfigurasi yang didukung beserta deskripsi singkat dan nilai default.
+- Daftar mencakup: `dModel`, `nLayers`, `nHeads`, `feedForward`, `contextWindow`, `learningRate`, `architectureType`, `positionEmbedding`, `normalization`, `activation`, `weightTying`, `lossFunction`, `specialTokens`, `gradientAccumulationSteps`, `treatNewlineAsToken`, `multimodal`, dll.
+- Output format: tabel terstruktur dengan kolom `Opsi`, `Deskripsi`, `Nilai Default`, `Tipe Data`.
+- CLI: `ai-lab config fine-tune --options` atau `ai-lab config fine-tune -o`.
+
+**Status:** Belum diimplementasi
+
+---
+
+### 5. Meningkatkan Context Window Tanpa Menaik Parameter
+**Tujuan:** Memungkinkan pengguna menaikkan `contextWindow` di konfigurasi fine-tune tanpa harus menaikkan jumlah parameter model (dModel, nLayers, dll.), sehingga bisa memproses input lebih panjang tanpa model yang lebih besar.
+
+**Cakupan:**
+- Tambah field `contextWindow` di file konfigurasi fine-tune (opsional, default dari base model).
+- Jika `contextWindow` ditetapkan lebih besar dari base model, arsitektur model tetap sama (dModel, nLayers, nHeads tetap), hanya perubahan parameter posisi embedding dan mask attention agar bisa menangkap urutan token lebih panjang.
+- Validasi: `contextWindow` harus habis dibagi `nHeads` dan tidak boleh kurang dari `dModel`.
+- CLI: `ai-lab config fine-tune --context-window 8192 --out config.json`.
+- Dokumentasi: perbedaan antara menaik `dModel` (model lebih besar, mahal) vs menaik `contextWindow` (model sama, hanya menangkap lebih panjang).
+
+**Status:** Belum diimplementasi
+
+---
+
 ## Versi Mendatang (Backlog)
 
 - **Mixed Precision (FP16):** Kurangi penggunaan memori hingga 2× dan percepat training pada hardware modern.
 - **Learning Rate Scheduler:** Cosine annealing, step decay, dan warmup untuk konvergen yang lebih cepat.
 - **Export Model:** Format ONNX, GGUF, atau TorchScript untuk inferensi di luar Node.js.
 - **Multi-GPU / Multi-Node:** Distribusi training pada beberapa perangkat.
-- **Dataset Multimodal:** Dukungan input gambar dan audio selain teks.
 
 ---
 
