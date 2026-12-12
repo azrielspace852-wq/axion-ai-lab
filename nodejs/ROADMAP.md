@@ -101,6 +101,28 @@ ai-lab config fine-tune --for-model models/test-tiny.bin --out config/fine-tune.
 
 ---
 
+## Prioritas Implementasi (Berdasarkan Validasi Kode)
+
+Dari validasi semua 7 item utama di ROADMAP.md terhadap kode aktual di `ai-lab/nodejs/src/`:
+
+### 🥇 Prioritas 1 — Tutup Kesenjangan: Item 5 (Toggle Context Window / `scaleParams`)
+**Status**: Belum diimplementasi di kode (hanya ada di dokumentasi ROADMAP).
+**Alasan**: Jika user mencoba `--no-scale-params` sekarang, fitur akan error karena tidak ada di `config.js` atau `train.js`.
+**Aksi**: Implementasi field `scaleParams` di config JSON + logika di `config.js` dan `train.js`.
+**File**: `src/commands/config.js`, `src/engine/train.js`
+
+### 🥈 Prioritas 2 — Isi `AUDIT.md` (Item 3 Backlog)
+**Status**: File `AUDIT.md` dibuat tapi masih kosong (placeholder).
+**Alasan**: Setiap bug yang ditemukan selama audit source code harus dicatat di sini.
+**Aksi**: Audit seluruh source code dan catat temuan di `AUDIT.md`.
+**File**: `AUDIT.md`
+
+### 🥉 Prioritas 3 — Fitur Backlog (Bertahap)
+**Status**: Belum ada di kode maupun ROADMAP detail.
+**Urutan**: Special Tokens → Gradient Accumulation → Multimodal → LR Scheduler → FP16 → ONNX/GGUF → Multi-GPU.
+
+---
+
 ## Versi
 
 - **Saat ini**: 1.0.0 — Implementasi fitur utama dan toggle context window.
