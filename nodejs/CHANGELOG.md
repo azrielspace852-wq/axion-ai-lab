@@ -36,6 +36,16 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ### Diperbaiki
 
+- **Dataset folder crash di vocab pass (audit #7)**: `prepareTokenizer()` memakai `readFileSync` pada path dataset — folder (`EISDIR`) crash saat pre-train, padahal `parseDataset` sudah mendukung folder. Kini vocab pass menelusuri folder via `listFiles` (resp. `recursive`, `extensions`).
+- **specialTokens diabaikan di fine-tune (audit #8)**: `cfg.specialTokens` tidak pernah diteruskan ke tokenizer paket model. Kini token yang sudah ada di vocab base didaftarkan ulang; token baru diberi peringatan (embedding matriks base model tidak diperbesar); flag `lossOnSpecialTokens`/`treatNewlineAsToken` diterapkan.
+- **Horizon cosine salah unit saat gradient accumulation (audit #9)**: decay cosine dihitung dari jumlah batch, bukan jumlah update. Kini horizon = `ceil(totalSteps / gaSteps) - warmupSteps`.
+- **Metrik loss teracuni batch tanpa target (audit #11)**: batch dengan `used === 0` (mis. seluruh segmen user) menyumbang loss 0 ke EMA/total. Kini metrik hanya dari batch yang punya target loss.
+- **Update ekstra melewati batas `steps` (audit #12)**: flush grup gradient accumulation parsial tetap jalan setelah berhenti karena `maxSteps`. Kini dijaga `!stopped`.
+- **vocabCap terlalu kecil → special token kustom diam-diam UNK (audit #13)**: `validateConfig` kini menolak bila `vocabCap < 14 + jumlah specialTokens`.
+- **Fallback `model.V || data.V` (audit #15)**: `data.V` tidak pernah ada; kini fallback `tokenizer.vocabSize` agar `config.vocabSize` di paket model selalu terisi.
+- **Konsisten komentar `lrScheduler` (audit #14)**: template & `--options` kini seragam `constant | cosine | step` (bukan `linear`).
+
+**Dokumentasi audit lengkap**: lihat `AUDIT.md` — seksi *Audit v1.1.0* (entri #7–#19), termasuk 2 catatan batas desain yang sengaja tidak diubah (#17 satuan `warmupSteps` vs GA, #18 semantik `lossOnSpecialTokens` di dataset teks bebas).
 - **Loss NaN (pembagian nol)**: `lossSum / used` menghasilkan NaN saat seluruh token dalam batch memiliki lossWeight 0 (mis. dataset role-aware tanpa konten assistant dengan `lossOn: "assistant"`). NaN meracuni lossEma dan metadata loss yang tersimpan. Kini loss = 0 saat tidak ada token yang dievaluasi.
 - **Reinit bobot fine-tune tidak lengkap**: Perubahan `dModel`/`feedForward` (context-mlp) atau perubahan dimensi apa pun (transformer) membuat bobot & state Adam tidak cocok dengan dimensi baru → forward pass menghasilkan sampah/crash. Kini model dibangun ulang utuh via `createModel()` saat dimensi apa pun berubah (contextWindow, dModel, feedForward, nLayers, nHeads).
 - **Config tersimpan `undefined`**: Checkpoint dan paket final menyimpan `cfg.dModel`/`cfg.feedForward` mentah (bisa `undefined` saat fine-tune tanpa field tersebut). Kini menyimpan dimensi aktual model (`model.D`, `model.H`, `model.V`).

@@ -86,6 +86,13 @@ function validateConfig(cfg, label) {
     if (!Array.isArray(cfg.specialTokens)) {
       throw new Error(prefix + ': specialTokens harus array string.');
     }
+    // vocabCap harus muat token spesial bawaan (ID 0-13) + special token kustom,
+    // jika tidak token kustom diam-diam jatuh ke UNK.
+    const SPECIAL_RESERVED = 14;
+    if (Number.isSafeInteger(cfg.vocabCap) && cfg.vocabCap < SPECIAL_RESERVED + cfg.specialTokens.length) {
+      throw new Error(prefix + ': vocabCap (' + cfg.vocabCap + ') terlalu kecil untuk ' +
+        cfg.specialTokens.length + ' special token kustom; minimal ' + (SPECIAL_RESERVED + cfg.specialTokens.length) + '.');
+    }
     const seen = new Set();
     for (const st of cfg.specialTokens) {
       const s = String(st == null ? '' : st);
@@ -153,25 +160,34 @@ function prepareTokenizer(datasetPath, cfg, schema) {
     newlineAsToken: cfg.treatNewlineAsToken,
     lossOnSpecialTokens: cfg.lossOnSpecialTokens,
   });
-  // Pass 1: baca semua teks untuk membangun vocabulary (tanpa tokenisasi penuh korpus).
-  const text = require('fs').readFileSync(datasetPath, 'utf-8');
-  const lines = text.split(/\r?\n/);
-  const samples = [];
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0) continue;
-    let obj;
-    try { obj = JSON.parse(trimmed); } catch (_) { samples.push(trimmed); continue; }
-    samples.push(obj);
-  }
-  // Kumpulkan teks untuk vocab.
+  // Pass 1: kumpulkan teks dari semua sampel (file ATAU folder) untuk vocabulary.
+  const { listFiles } = require('../utils');
+  const path = require('path');
+  const fs = require('fs');
+  const isDir = fs.statSync(datasetPath).isDirectory();
+  const exts = Array.isArray(cfg.extensions) && cfg.extensions.length > 0
+    ? cfg.extensions.map((e) => (typeof e === 'string' && e.startsWith('.') ? e : '.' + e)).map((e) => e.toLowerCase())
+    : null; // null = tanpa filter ekstensi (mode teks bebas)
+  const filePaths = isDir
+    ? listFiles(datasetPath, cfg.recursive !== false) // path penuh setiap file
+    : [datasetPath];
+  // Kumpulkan teks untuk vocab (tanpa tokenisasi penuh korpus).
   const texts = [];
-  for (const s of samples) {
-    if (typeof s === 'string') { texts.push(s); continue; }
-    if (Array.isArray(s.messages)) {
-      for (const m of s.messages) if (m.content) texts.push(m.content);
-    } else {
-      for (const v of Object.values(s)) if (typeof v === 'string') texts.push(v);
+  for (const filePath of filePaths) {
+    // Filter ekstensi hanya diterapkan saat scan folder (file tunggal selalu dibaca).
+    if (isDir && exts && !exts.includes(path.extname(filePath).toLowerCase())) continue;
+    let content;
+    try { content = fs.readFileSync(filePath, 'utf-8'); } catch (_) { continue; }
+    for (const line of content.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed.length === 0) continue;
+      let obj;
+      try { obj = JSON.parse(trimmed); } catch (_) { texts.push(trimmed); continue; }
+      if (Array.isArray(obj.messages)) {
+        for (const m of obj.messages) if (m.content) texts.push(m.content);
+      } else {
+        for (const v of Object.values(obj)) if (typeof v === 'string') texts.push(v);
+      }
     }
   }
   const tokenize = require('./tokenizer').tokenize;
@@ -285,6 +301,20 @@ function train(mode, configPath, options = {}) {
       model.weightTying = cfg.weightTying !== undefined ? !!cfg.weightTying : model.weightTying;
     }
 
+    // Special tokens di mode fine-tune: hanya token yang SUDAH ada di vocab
+    // base model bisa dipakai (matriks embedding berukuran model.V tidak bisa
+    // diperbesar tanpa menginisialisasi ulang seluruh bobot — itu bukan
+    // fine-tune). Token baru hanya diperingatkan, bukan didaftarkan.
+    if (Array.isArray(cfg.specialTokens) && cfg.specialTokens.length > 0) {
+      const known = cfg.specialTokens.filter((s) => tokenizer.token_to_id.has(s));
+      const unknown = cfg.specialTokens.filter((s) => !tokenizer.token_to_id.has(s));
+      if (known.length > 0) tokenizer.registerSpecialTokens(known);
+      if (unknown.length > 0) log(t('log_warn_new_special_tokens_finetune', { list: unknown.join(', ') }));
+      // Tandai flag loss jika diminta di config (tidak ada di tokenizer paket lama).
+      if (cfg.lossOnSpecialTokens !== undefined) tokenizer.lossOnSpecialTokens = !!cfg.lossOnSpecialTokens;
+      if (cfg.treatNewlineAsToken !== undefined) tokenizer.newlineAsToken = !!cfg.treatNewlineAsToken;
+    }
+    // Log special tokens / flag loss ditangani blok umum di bawah (setelah parse dataset).
     // Validasi konsistensi vocab.
     if (tokenizer.vocabSize !== pkg.config.vocabSize) {
       log(t('log_warn_vocab_mismatch', { pkg: pkg.config.vocabSize, tok: tokenizer.vocabSize }));
@@ -363,7 +393,9 @@ function train(mode, configPath, options = {}) {
     let base = lr;
     const ts = Math.max(0, optStep - warmupSteps);
     if (lrScheduler === 'cosine') {
-      const horizon = Math.max(1, totalStepsExpected - warmupSteps);
+      // Horizon dalam SATUAN UPDATE (bukan batch): saat gradient accumulation
+      // aktif, jumlah update = total batch / gaSteps.
+      const horizon = Math.max(1, Math.ceil(totalStepsExpected / gaSteps) - warmupSteps);
       const progress = Math.min(1, ts / horizon);
       base = lr * 0.5 * (1 + Math.cos(Math.PI * progress));
     } else if (lrScheduler === 'step') {
@@ -378,7 +410,7 @@ function train(mode, configPath, options = {}) {
   log(t('log_train_start', { mode: label }));
   log(t('log_architecture', {
     arch: model.architectureType,
-    vocab: model.V || data.V,
+    vocab: model.V || tokenizer.vocabSize,
     cw,
     d: model.D,
     layers: model.nLayers,
@@ -403,7 +435,7 @@ function train(mode, configPath, options = {}) {
       architecture: model.architectureType,
       config: {
         architectureType: model.architectureType,
-        vocabSize: model.V || data.V,
+        vocabSize: model.V || tokenizer.vocabSize,
         contextWindow: cw,
         dModel: model.D,
         feedForward: model.H,
@@ -467,16 +499,23 @@ function train(mode, configPath, options = {}) {
           model.t++;
           model.adam(effectiveLr(model.t), model.t, freeze);
         }
-        const loss = used > 0 ? lossSum / used : 0;
-        lossEma = lossEma === null ? loss : lossEma * 0.95 + loss * 0.05;
-        totalLoss += loss;
-        totalCount++;
+        // Metrik loss hanya dari batch yang punya target loss — batch tanpa
+        // loss (mis. seluruh segmen user) tidak boleh menurunkan EMA/perp
+        // secara artifisial.
+        if (used > 0) {
+          const loss = lossSum / used;
+          lossEma = lossEma === null ? loss : lossEma * 0.95 + loss * 0.05;
+          totalLoss += loss;
+          totalCount++;
+          epochLoss += loss;
+          epochCount++;
+        }
+        const lossForLog = used > 0 ? lossSum / used : 0;
         step++;
-        epochLoss += loss;
-        epochCount++;
 
         if (!quiet && step % logEvery === 0) {
-          const perp = Math.exp(Math.min(loss, 50));
+          const emaNow = lossEma === null ? 0 : lossEma;
+          const perp = Math.exp(Math.min(lossForLog, 50));
           const elapsed = (Date.now() - startTime) / 1000;
           const perStep = elapsed / Math.max(1, step);
           const remaining = maxSteps > 0 ? (maxSteps - step) * perStep : (totalStepsExpected - step) * perStep;
@@ -487,8 +526,8 @@ function train(mode, configPath, options = {}) {
             step: formatNumber(step),
             epochStep: formatNumber(epochStep),
             stepsPerEpoch: formatNumber(stepsPerEpoch),
-            loss: loss.toFixed(4),
-            ema: lossEma.toFixed(4),
+            loss: lossForLog.toFixed(4),
+            ema: emaNow.toFixed(4),
             perp: perp.toFixed(2),
             persec: perStep.toFixed(3),
           }) + ' | ETA ' + eta(remaining) + ' ' + progressBar(step, totalStepsExpected));
@@ -498,8 +537,9 @@ function train(mode, configPath, options = {}) {
           saveCheckpoint(`step-${step}`);
         }
       }
-      if (gaCounter > 0) {
-        // Flush grup parsial di akhir epoch agar gradient tidak terbawa ke epoch berikutnya.
+      if (!stopped && gaCounter > 0) {
+        // Flush grup parsial di akhir epoch (hanya jika tidak berhenti oleh
+        // batas step) agar gradient tidak terbawa ke epoch berikutnya.
         gaCounter = 0;
         model.t++;
         model.adam(effectiveLr(model.t), model.t, freeze);
@@ -522,7 +562,7 @@ function train(mode, configPath, options = {}) {
     architecture: model.architectureType,
     config: {
       architectureType: model.architectureType,
-      vocabSize: model.V || data.V,
+      vocabSize: model.V || tokenizer.vocabSize,
       contextWindow: cw,
       dModel: model.D,
       feedForward: model.H,

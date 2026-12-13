@@ -77,6 +77,7 @@ const STRINGS = {
   log_newline_token: 'treatNewlineAsToken aktif: newline dihitung sebagai token tersendiri.',
   log_grad_accum: 'Gradient accumulation AKTIF: {{steps}} batch per update (batch efektif ≈ {{eff}}).',
   log_lr_scheduler: 'LR scheduler: {{scheduler}} (lr awal {{lr}}, warmup {{warmup}} step).',
+  log_warn_new_special_tokens_finetune: 'PERINGATAN: special tokens ini tidak ada di vocab base model (matriks embedding tetap): {{list}}. Mereka menjadi UNK dan tidak dihitung dalam loss; daftarkan dulu saat pre-train.',
 
   // Dataset
   ds_inspect_header: 'INSPEKSI DATASET',
