@@ -7,7 +7,7 @@ const STRINGS = {
   // Judul & sambutan
   title: 'AI Lab — CLI (@axion-neuralis/ai-lab)',
   subtitle: 'Pelatihan dan inferensi model bahasa, dioptimalkan untuk CPU.',
-  version: 'Versi 1.0.0',
+  version: 'Versi 1.0.0-alpha',
 
   // Panduan umum
   intro_usage: 'Penggunaan: ai-lab <perintah> [argumen] [opsi]',

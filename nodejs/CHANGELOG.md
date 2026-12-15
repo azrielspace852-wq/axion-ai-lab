@@ -5,7 +5,7 @@ Semua perubahan yang relevan pada proyek AI Lab CLI dicatat dalam file ini.
 Format ini mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/),
 dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
-## [Unreleased]
+## [1.0.0-alpha]
 
 ### Ditambahkan
 
@@ -45,7 +45,7 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 - **Fallback `model.V || data.V` (audit #15)**: `data.V` tidak pernah ada; kini fallback `tokenizer.vocabSize` agar `config.vocabSize` di paket model selalu terisi.
 - **Konsisten komentar `lrScheduler` (audit #14)**: template & `--options` kini seragam `constant | cosine | step` (bukan `linear`).
 
-**Dokumentasi audit lengkap**: lihat `AUDIT.md` — seksi *Audit v1.1.0* (entri #7–#19), termasuk 2 catatan batas desain yang sengaja tidak diubah (#17 satuan `warmupSteps` vs GA, #18 semantik `lossOnSpecialTokens` di dataset teks bebas).
+**Dokumentasi audit lengkap**: lihat `AUDIT.md` — seksi *Audit v1.0.0-alpha* (entri #7–#19), termasuk 2 catatan batas desain yang sengaja tidak diubah (#17 satuan `warmupSteps` vs GA, #18 semantik `lossOnSpecialTokens` di dataset teks bebas).
 - **Loss NaN (pembagian nol)**: `lossSum / used` menghasilkan NaN saat seluruh token dalam batch memiliki lossWeight 0 (mis. dataset role-aware tanpa konten assistant dengan `lossOn: "assistant"`). NaN meracuni lossEma dan metadata loss yang tersimpan. Kini loss = 0 saat tidak ada token yang dievaluasi.
 - **Reinit bobot fine-tune tidak lengkap**: Perubahan `dModel`/`feedForward` (context-mlp) atau perubahan dimensi apa pun (transformer) membuat bobot & state Adam tidak cocok dengan dimensi baru → forward pass menghasilkan sampah/crash. Kini model dibangun ulang utuh via `createModel()` saat dimensi apa pun berubah (contextWindow, dModel, feedForward, nLayers, nHeads).
 - **Config tersimpan `undefined`**: Checkpoint dan paket final menyimpan `cfg.dModel`/`cfg.feedForward` mentah (bisa `undefined` saat fine-tune tanpa field tersebut). Kini menyimpan dimensi aktual model (`model.D`, `model.H`, `model.V`).
@@ -66,7 +66,7 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 - Tidak ada.
 
-## [1.0.0] - 2026-11-28
+## [1.0.0-beta] - 2026-11-28
 
 ### Ditambahkan
 

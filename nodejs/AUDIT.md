@@ -29,11 +29,11 @@ File ini mencatat semua bug, error, dan risiko yang ditemukan selama audit sourc
 
 ---
 
-# Audit v1.1.0 — Fitur Prioritas 3 (branch `development`)
+# Audit v1.0.0-alpha — Fitur Prioritas 3 (branch `development`)
 
 Audit menyeluruh terhadap 5 fitur baru (special tokens, newline token, gradient accumulation, LR scheduler, `config --options`) plus regresi di seluruh jalur training. Semua temuan diverifikasi dengan reproduksi nyata sebelum diperbaiki; test suite 7/7 lulus di akhir.
 
-## Ringkasan v1.1.0
+## Ringkasan v1.0.0-alpha
 
 | Tingkat | Ditemukan | Diperbaiki | Terdokumentasi (batas desain) |
 |---------|-----------|------------|-------------------------------|
@@ -59,7 +59,7 @@ Audit menyeluruh terhadap 5 fitur baru (special tokens, newline token, gradient 
 | 18 | src/engine/dataset.js | mask `lossOnSpecialTokens` | Flag hanya berpengaruh di jalur percakapan (`encodeConversation`); di dataset teks biasa seluruh mask sudah 1 sehingga token spesial otomatis ikut loss — perilaku benar, tetapi pengguna bisa mengira flag tidak bekerja. | — | 📝 Terdokumentasi — semantik: `lossOnSpecialTokens` relevan untuk dataset role-aware (`lossOn: "assistant"`); di dataset teks bebas tidak ada efek. |
 | 19 | src/engine/tokenizer.js | `fromJSON` | Edge case: `id_to_token` hilang tetapi `nextId` ada → vocab & `nextId` tidak konsisten. Tidak terjadi di paket model yang dibuat tool sendiri (selalu kedua-duanya ada). | — | 📝 Terdokumentasi — risiko rendah; file eksternal memang bisa rusak. |
 
-## Catatan v1.1.0
+## Catatan v1.0.0-alpha
 
 - Cakupan: tokenizer (special/newline), dataset (mask), train (validasi, vocab pass, GA, scheduler, metrik, fine-tune), storage (persistensi tokenizer kustom), infer (konsisten via `fromJSON`), config/help/i18n (`--options`, pesan).
 - Verifikasi: test suite 7/7 lulus; e2e folder-training, P3 pre-train (5 fitur sekaligus), fine-tune dengan special token baru/dikenal, dan predict dari model P3 — semua lulus.

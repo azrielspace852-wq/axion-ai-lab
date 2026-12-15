@@ -130,5 +130,5 @@ Dari validasi semua 7 item utama di ROADMAP.md terhadap kode aktual di `ai-lab/n
 
 ## Versi
 
-- **Saat ini**: 1.1.0 — Special tokens, newline token, gradient accumulation, LR scheduler, `config --options`, scaleParams, audit & perbaikan bug.
-- **Rencana**: 1.2.0 — Multimodal support penuh, FP16, ONNX/GGUF export, multi-GPU.
+- **Saat ini**: 1.0.0-alpha — Special tokens, newline token, gradient accumulation, LR scheduler, `config --options`, scaleParams, audit & perbaikan bug.
+- **Rencana**: 1.0.0-beta — Multimodal support penuh, FP16, ONNX/GGUF export, multi-GPU.
