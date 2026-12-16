@@ -89,6 +89,30 @@ ai-lab config fine-tune --for-model models/test-tiny.bin --out config/fine-tune.
    - Training terdistribusi across multiple GPU.
    - Library: Node.js Worker threads atau external framework.
 
+9. **Kemampuan Model (Capabilities): Multimodal & Generatif Multimodal**
+   - Pengguna bisa menentukan sendiri kemampuan modelnya di file konfigurasi — bisa beberapa, bahkan semua.
+   - **Multimodal (pemahaman/input)**: `text`, `audio`, `gambar (image)`, `video`.
+   - **Generatif Multimodal (generasi/output)**: `text`, `audio`, `gambar (image)`, `video`.
+   - Format usulan di config:
+     ```json
+     "capabilities": {
+       "multimodal": ["text", "image", "audio"],
+       "generative": ["text"]
+     }
+     ```
+   - Kombinasi bebas per kelompok: minimal satu modalitas, maksimal semua (4 input + 4 generatif).
+   - Melengkapi item backlog #4 (Multimodal Support): #4 mendefinisikan flag dasar `multimodal: true/false`, item ini mendefinisikan matriks kemampuan per modalitas yang dipilih pengguna.
+   - Validasi: modalitas generatif non-teks memerlukan decoder khusus per modalitas; dataset berisi modalitas yang tidak dideklarasikan ditolak dengan pesan error.
+
+10. **`--options` pada `ai-lab train`**
+    - `ai-lab train --options [pre-train|fine-tune]` membuat **file JSON** yang berisi semua opsi yang tersedia untuk training/model — misalnya jenis arsitektur (`context-mlp`, `transformer`), tipe aktivasi, lrScheduler, dan lain-lain, mencakup semua fitur yang ada pada training/model.
+    - Berbeda dari `ai-lab config --options` (menampilkan tabel opsi di layar): `train --options` menambahkan seluruh opsi sebagai template yang siap ditentukan/diedit pengguna, langsung di JSON konfigurasi.
+    - Isi JSON per opsi: nama, tipe, default, nilai valid (enum), scope (pre-train/fine-tune/keduanya), keterangan.
+
+11. **`--help` pada `ai-lab train <mode>`**
+    - `ai-lab train pre-train --help` dan `ai-lab train fine-tune --help` menampilkan **seluruh opsi langsung di layar** (nama, tipe, default, nilai valid, keterangan).
+    - Berbeda dengan `--options`: `--options` menambahkan seluruh opsi (template untuk menentukan) ke file JSON konfigurasi; `--help` hanya menampilkan di layar tanpa menulis file apa pun.
+
 ---
 
 ## Catatan Penting
