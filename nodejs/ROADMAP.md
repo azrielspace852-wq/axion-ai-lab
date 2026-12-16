@@ -105,13 +105,13 @@ ai-lab config fine-tune --for-model models/test-tiny.bin --out config/fine-tune.
    - Validasi: modalitas generatif non-teks memerlukan decoder khusus per modalitas; dataset berisi modalitas yang tidak dideklarasikan ditolak dengan pesan error.
 
 10. **`--options` pada `ai-lab train`**
-    - `ai-lab train --options [pre-train|fine-tune]` membuat **file JSON** yang berisi semua opsi yang tersedia untuk training/model — misalnya jenis arsitektur (`context-mlp`, `transformer`), tipe aktivasi, lrScheduler, dan lain-lain, mencakup semua fitur yang ada pada training/model.
-    - Berbeda dari `ai-lab config --options` (menampilkan tabel opsi di layar): `train --options` menambahkan seluruh opsi sebagai template yang siap ditentukan/diedit pengguna, langsung di JSON konfigurasi.
+    - `ai-lab config --options [pre-train|fine-tune]` diperluas: selain menampilkan tabel opsi di layar, ia bisa **membuat file JSON** yang berisi semua opsi yang tersedia untuk training/model — misalnya jenis arsitektur (`context-mlp`, `transformer`), tipe aktivasi, lrScheduler, dan lain-lain, mencakup semua fitur yang ada pada training/model.
+    - Berbeda dari `ai-lab config --options` (menampilkan tabel opsi di layar): Seluruh opsi ditulis sebagai template yang siap ditentukan/diedit pengguna, langsung di JSON konfigurasi.
     - Isi JSON per opsi: nama, tipe, default, nilai valid (enum), scope (pre-train/fine-tune/keduanya), keterangan.
 
 11. **`--help` pada `ai-lab train <mode>`**
     - `ai-lab train pre-train --help` dan `ai-lab train fine-tune --help` menampilkan **seluruh opsi langsung di layar** (nama, tipe, default, nilai valid, keterangan).
-    - Berbeda dengan `--options`: `--options` menambahkan seluruh opsi (template untuk menentukan) ke file JSON konfigurasi; `--help` hanya menampilkan di layar tanpa menulis file apa pun.
+    - Berbeda dengan `ai-lab config --options`: `--options` menambahkan seluruh opsi (template untuk menentukan) ke file JSON konfigurasi; `--help` hanya menampilkan di layar tanpa menulis file apa pun.
 
 ---
 
