@@ -7,7 +7,7 @@ const STRINGS = {
   // Judul & sambutan
   title: 'AI Lab — CLI (@axion-neuralis/ai-lab)',
   subtitle: 'Pelatihan dan inferensi model bahasa, dioptimalkan untuk CPU.',
-  version: 'Versi 1.0.0',
+  version: 'Versi 1.0.0-alpha',
 
   // Panduan umum
   intro_usage: 'Penggunaan: ai-lab <perintah> [argumen] [opsi]',
@@ -28,7 +28,7 @@ const STRINGS = {
   // Panduan lengkap (help)
   help_header: 'PANDUAN LENGKAP AI LAB',
   help_section_config: '1. KONFIGURASI',
-  help_cfg_text: 'Gunakan `ai-lab config pre-train` atau `ai-lab config fine-tune --out <file>` untuk menghasilkan template konfigurasi JSON lengkap. Template ini berisi semua field yang wajib diisi, termasuk `jsonl_example` (path ke file `example.jsonl` untuk pelatihan percakapan; boleh dikosongkan jika hanya menggunakan data teks biasa).',
+  help_cfg_text: 'Gunakan `ai-lab config pre-train` atau `ai-lab config fine-tune --out <file>` untuk menghasilkan template konfigurasi JSON lengkap. Template ini berisi semua field yang wajib diisi, termasuk `jsonl_example` (path ke file `example.jsonl` untuk pelatihan percakapan; boleh dikosongkan jika hanya menggunakan data teks biasa). Jalankan `ai-lab config --options` untuk melihat semua opsi konfigurasi yang tersedia.',
   help_section_dataset: '2. DATASET',
   help_ds_text: 'Format yang didukung: JSONL, CSV, XML, dan teks bebas. Untuk percakapan role-aware, gunakan field `messages` dengan `role` (system/user/assistant) dan `content`, atau pasangan `prompt`/`response`, `question`/`answer`, `instruction`/`input`/`output`. Jalankan `ai-lab dataset validate <file>` sebelum pelatihan.',
   help_section_train: '3. PELATIHAN',
@@ -72,6 +72,12 @@ const STRINGS = {
   log_scale_params_applied: 'scaleParams AKTIF: contextWindow {{oldCw}}→{{newCw}}, dModel {{oldD}}→{{newD}}, nHeads {{oldHeads}}→{{newHeads}} (faktor √{{ratio}}).',
   log_scale_params_off: 'scaleParams nonaktif: hanya contextWindow yang berubah ({{oldCw}}→{{newCw}}), dimensi model tetap.',
   log_reinit_weights: 'Bobot model diinisialisasi ulang karena dimensi berubah ({{detail}}).',
+  log_special_tokens: 'Special tokens terdaftar ({{count}}): {{list}}',
+  log_loss_on_special: 'lossOnSpecialTokens aktif: token spesial kustom dihitung dalam loss.',
+  log_newline_token: 'treatNewlineAsToken aktif: newline dihitung sebagai token tersendiri.',
+  log_grad_accum: 'Gradient accumulation AKTIF: {{steps}} batch per update (batch efektif ≈ {{eff}}).',
+  log_lr_scheduler: 'LR scheduler: {{scheduler}} (lr awal {{lr}}, warmup {{warmup}} step).',
+  log_warn_new_special_tokens_finetune: 'PERINGATAN: special tokens ini tidak ada di vocab base model (matriks embedding tetap): {{list}}. Mereka menjadi UNK dan tidak dihitung dalam loss; daftarkan dulu saat pre-train.',
 
   // Dataset
   ds_inspect_header: 'INSPEKSI DATASET',

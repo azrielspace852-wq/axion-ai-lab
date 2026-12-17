@@ -230,6 +230,12 @@ function encodeConversation(messages, tokenizer, lossOn) {
     }
   }
   push([EOS], 0);
+  // Opsi lossOnSpecialTokens: token spesial kustom ikut dihitung dalam loss.
+  if (tokenizer.lossOnSpecialTokens) {
+    for (let i = 0; i < stream.length; i++) {
+      if (tokenizer.isCustomSpecialId(stream[i])) mask[i] = 1;
+    }
+  }
   return { stream, mask };
 }
 
@@ -422,7 +428,7 @@ function parseDataset(inputPath, options = {}) {
   }
   
   const lossOn = options.lossOn || 'assistant';
-  const tokenizer = options.tokenizer || new Tokenizer({ vocabCap: options.vocabCap || 0 });
+  const tokenizer = options.tokenizer || new Tokenizer({ vocabCap: options.vocabCap || 0, specialTokens: options.specialTokens, newlineAsToken: options.newlineAsToken, lossOnSpecialTokens: options.lossOnSpecialTokens });
   
   const stream = [];
   const mask = [];
@@ -574,7 +580,7 @@ async function* parseDatasetStreaming(inputPath, options = {}) {
   }
   
   const lossOn = options.lossOn || 'assistant';
-  const tokenizer = options.tokenizer || new Tokenizer({ vocabCap: options.vocabCap || 0 });
+  const tokenizer = options.tokenizer || new Tokenizer({ vocabCap: options.vocabCap || 0, specialTokens: options.specialTokens, newlineAsToken: options.newlineAsToken, lossOnSpecialTokens: options.lossOnSpecialTokens });
   
   const CHUNK_SIZE = 10000; // token per chunk
   let stream = [];
@@ -788,7 +794,7 @@ async function* parseDatasetChunked(inputPath, options = {}) {
   }
 
   const lossOn = options.lossOn || 'assistant';
-  const tokenizer = options.tokenizer || new Tokenizer({ vocabCap: options.vocabCap || 0 });
+  const tokenizer = options.tokenizer || new Tokenizer({ vocabCap: options.vocabCap || 0, specialTokens: options.specialTokens, newlineAsToken: options.newlineAsToken, lossOnSpecialTokens: options.lossOnSpecialTokens });
   let recordCount = 0;
   let badLines = 0;
   let roleAware = false;

@@ -59,9 +59,8 @@ function validateConfig(cfg, label) {
   if (cfg.warmupSteps !== undefined && (!Number.isSafeInteger(cfg.warmupSteps) || cfg.warmupSteps < 0)) {
     throw new Error(prefix + ': warmupSteps harus bilangan bulat non-negatif.');
   }
-  if (cfg.lrScheduler !== undefined && !['constant', 'cosine', 'linear'].includes(cfg.lrScheduler)) {
-    throw new Error(prefix + ': lrScheduler harus constant, cosine, atau linear.');
-  }
+  // Catatan: validasi lrScheduler/warmupSteps lanjutan (lrDecaySteps, lrDecayRate, dll.)
+  // ada di blok validasi khusus di bawah (setelah scaleParams).
   if (cfg.evalEvery !== undefined && (!Number.isSafeInteger(cfg.evalEvery) || cfg.evalEvery < 0)) {
     throw new Error(prefix + ': evalEvery harus bilangan bulat non-negatif.');
   }
@@ -82,6 +81,48 @@ function validateConfig(cfg, label) {
   }
   if (cfg.scaleParams !== undefined && typeof cfg.scaleParams !== 'boolean') {
     throw new Error(prefix + ': scaleParams harus boolean.');
+  }
+  if (cfg.specialTokens !== undefined) {
+    if (!Array.isArray(cfg.specialTokens)) {
+      throw new Error(prefix + ': specialTokens harus array string.');
+    }
+    // vocabCap harus muat token spesial bawaan (ID 0-13) + special token kustom,
+    // jika tidak token kustom diam-diam jatuh ke UNK.
+    const SPECIAL_RESERVED = 14;
+    if (Number.isSafeInteger(cfg.vocabCap) && cfg.vocabCap < SPECIAL_RESERVED + cfg.specialTokens.length) {
+      throw new Error(prefix + ': vocabCap (' + cfg.vocabCap + ') terlalu kecil untuk ' +
+        cfg.specialTokens.length + ' special token kustom; minimal ' + (SPECIAL_RESERVED + cfg.specialTokens.length) + '.');
+    }
+    const seen = new Set();
+    for (const st of cfg.specialTokens) {
+      const s = String(st == null ? '' : st);
+      if (s.length === 0) throw new Error(prefix + ': specialTokens tidak boleh berisi string kosong.');
+      if (seen.has(s)) throw new Error(prefix + ': specialTokens duplikat: ' + s);
+      seen.add(s);
+    }
+  }
+  if (cfg.lossOnSpecialTokens !== undefined && typeof cfg.lossOnSpecialTokens !== 'boolean') {
+    throw new Error(prefix + ': lossOnSpecialTokens harus boolean.');
+  }
+  if (cfg.treatNewlineAsToken !== undefined && typeof cfg.treatNewlineAsToken !== 'boolean') {
+    throw new Error(prefix + ': treatNewlineAsToken harus boolean.');
+  }
+  if (cfg.gradientAccumulationSteps !== undefined) {
+    if (!Number.isSafeInteger(cfg.gradientAccumulationSteps) || cfg.gradientAccumulationSteps < 1) {
+      throw new Error(prefix + ': gradientAccumulationSteps harus bilangan bulat >= 1.');
+    }
+  }
+  if (cfg.lrScheduler !== undefined && !['constant', 'cosine', 'step'].includes(cfg.lrScheduler)) {
+    throw new Error(prefix + ': lrScheduler harus "constant", "cosine", atau "step".');
+  }
+  if (cfg.warmupSteps !== undefined && (!Number.isSafeInteger(cfg.warmupSteps) || cfg.warmupSteps < 0)) {
+    throw new Error(prefix + ': warmupSteps harus bilangan bulat non-negatif.');
+  }
+  if (cfg.lrDecaySteps !== undefined && (!Number.isSafeInteger(cfg.lrDecaySteps) || cfg.lrDecaySteps < 1)) {
+    throw new Error(prefix + ': lrDecaySteps harus bilangan bulat >= 1.');
+  }
+  if (cfg.lrDecayRate !== undefined && (typeof cfg.lrDecayRate !== 'number' || cfg.lrDecayRate <= 0 || cfg.lrDecayRate > 1)) {
+    throw new Error(prefix + ': lrDecayRate harus angka dalam rentang (0, 1].');
   }
   const V = Math.max(4, cfg.vocabCap);
   const transformer = cfg.architectureType === 'transformer';
@@ -104,37 +145,54 @@ const tokenizerCache = new Map();
 
 // Bangun atau muat tokenizer dari dataset (dengan cache).
 function prepareTokenizer(datasetPath, cfg, schema) {
-  const cacheKey = datasetPath + '|' + (cfg.vocabCap || 0) + '|' + (schema || 'none');
+  const cacheKey = datasetPath + '|' + (cfg.vocabCap || 0) + '|' + (schema || 'none')
+    + '|' + ((cfg.specialTokens || []).join(','))
+    + '|' + (cfg.treatNewlineAsToken ? 'nl1' : 'nl0')
+    + '|' + (cfg.lossOnSpecialTokens ? 'ls1' : 'ls0');
   if (tokenizerCache.has(cacheKey)) {
     return tokenizerCache.get(cacheKey);
   }
 
   const { Tokenizer } = require('./tokenizer');
-  const tok = new Tokenizer({ vocabCap: cfg.vocabCap || 0 });
-  // Pass 1: baca semua teks untuk membangun vocabulary (tanpa tokenisasi penuh korpus).
-  const text = require('fs').readFileSync(datasetPath, 'utf-8');
-  const lines = text.split(/\r?\n/);
-  const samples = [];
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0) continue;
-    let obj;
-    try { obj = JSON.parse(trimmed); } catch (_) { samples.push(trimmed); continue; }
-    samples.push(obj);
-  }
-  // Kumpulkan teks untuk vocab.
+  const tok = new Tokenizer({
+    vocabCap: cfg.vocabCap || 0,
+    specialTokens: cfg.specialTokens,
+    newlineAsToken: cfg.treatNewlineAsToken,
+    lossOnSpecialTokens: cfg.lossOnSpecialTokens,
+  });
+  // Pass 1: kumpulkan teks dari semua sampel (file ATAU folder) untuk vocabulary.
+  const { listFiles } = require('../utils');
+  const path = require('path');
+  const fs = require('fs');
+  const isDir = fs.statSync(datasetPath).isDirectory();
+  const exts = Array.isArray(cfg.extensions) && cfg.extensions.length > 0
+    ? cfg.extensions.map((e) => (typeof e === 'string' && e.startsWith('.') ? e : '.' + e)).map((e) => e.toLowerCase())
+    : null; // null = tanpa filter ekstensi (mode teks bebas)
+  const filePaths = isDir
+    ? listFiles(datasetPath, cfg.recursive !== false) // path penuh setiap file
+    : [datasetPath];
+  // Kumpulkan teks untuk vocab (tanpa tokenisasi penuh korpus).
   const texts = [];
-  for (const s of samples) {
-    if (typeof s === 'string') { texts.push(s); continue; }
-    if (Array.isArray(s.messages)) {
-      for (const m of s.messages) if (m.content) texts.push(m.content);
-    } else {
-      for (const v of Object.values(s)) if (typeof v === 'string') texts.push(v);
+  for (const filePath of filePaths) {
+    // Filter ekstensi hanya diterapkan saat scan folder (file tunggal selalu dibaca).
+    if (isDir && exts && !exts.includes(path.extname(filePath).toLowerCase())) continue;
+    let content;
+    try { content = fs.readFileSync(filePath, 'utf-8'); } catch (_) { continue; }
+    for (const line of content.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed.length === 0) continue;
+      let obj;
+      try { obj = JSON.parse(trimmed); } catch (_) { texts.push(trimmed); continue; }
+      if (Array.isArray(obj.messages)) {
+        for (const m of obj.messages) if (m.content) texts.push(m.content);
+      } else {
+        for (const v of Object.values(obj)) if (typeof v === 'string') texts.push(v);
+      }
     }
   }
   const tokenize = require('./tokenizer').tokenize;
   for (const txt of texts) {
-    const toks = tokenize(txt);
+    const toks = tokenize(txt, { extraSpecial: tok.customSpecial, newlineAsToken: tok.newlineAsToken });
     for (const tkn of toks) tok.getId(tkn, true);
   }
   tokenizerCache.set(cacheKey, tok);
@@ -243,6 +301,20 @@ function train(mode, configPath, options = {}) {
       model.weightTying = cfg.weightTying !== undefined ? !!cfg.weightTying : model.weightTying;
     }
 
+    // Special tokens di mode fine-tune: hanya token yang SUDAH ada di vocab
+    // base model bisa dipakai (matriks embedding berukuran model.V tidak bisa
+    // diperbesar tanpa menginisialisasi ulang seluruh bobot — itu bukan
+    // fine-tune). Token baru hanya diperingatkan, bukan didaftarkan.
+    if (Array.isArray(cfg.specialTokens) && cfg.specialTokens.length > 0) {
+      const known = cfg.specialTokens.filter((s) => tokenizer.token_to_id.has(s));
+      const unknown = cfg.specialTokens.filter((s) => !tokenizer.token_to_id.has(s));
+      if (known.length > 0) tokenizer.registerSpecialTokens(known);
+      if (unknown.length > 0) log(t('log_warn_new_special_tokens_finetune', { list: unknown.join(', ') }));
+      // Tandai flag loss jika diminta di config (tidak ada di tokenizer paket lama).
+      if (cfg.lossOnSpecialTokens !== undefined) tokenizer.lossOnSpecialTokens = !!cfg.lossOnSpecialTokens;
+      if (cfg.treatNewlineAsToken !== undefined) tokenizer.newlineAsToken = !!cfg.treatNewlineAsToken;
+    }
+    // Log special tokens / flag loss ditangani blok umum di bawah (setelah parse dataset).
     // Validasi konsistensi vocab.
     if (tokenizer.vocabSize !== pkg.config.vocabSize) {
       log(t('log_warn_vocab_mismatch', { pkg: pkg.config.vocabSize, tok: tokenizer.vocabSize }));
@@ -275,6 +347,9 @@ function train(mode, configPath, options = {}) {
     multimodal: cfg.multimodal,
     recursive: cfg.recursive,
     extensions: cfg.extensions,
+    specialTokens: cfg.specialTokens,
+    newlineAsToken: cfg.treatNewlineAsToken,
+    lossOnSpecialTokens: cfg.lossOnSpecialTokens,
   });
 
   if (!data.stream || data.stream.length === 0) {
@@ -283,6 +358,11 @@ function train(mode, configPath, options = {}) {
   if (data.stream.length <= model.cw) {
     throw new Error(t('err_dataset_too_short', { tokens: data.stream.length, cw: model.cw, need: model.cw + 1 }));
   }
+  if (tokenizer.customSpecial && tokenizer.customSpecial.size > 0) {
+    log(t('log_special_tokens', { count: tokenizer.customSpecial.size, list: Array.from(tokenizer.customSpecial).join(', ') }));
+    if (tokenizer.lossOnSpecialTokens) log(t('log_loss_on_special'));
+  }
+  if (tokenizer.newlineAsToken) log(t('log_newline_token'));
 
   const cw = model.cw;
   const batchSize = Math.max(1, cfg.batchSize || 8);
@@ -301,10 +381,36 @@ function train(mode, configPath, options = {}) {
   const totalStepsExpected = maxSteps > 0 ? maxSteps : stepsPerEpoch * epochs;
   const logEvery = Math.max(1, Math.floor(stepsPerEpoch / 10));
 
+  // LR scheduler (Tahap 4): constant | cosine | step, dengan warmup opsional.
+  const lrScheduler = cfg.lrScheduler || 'constant';
+  const warmupSteps = cfg.warmupSteps || 0;
+  const lrDecaySteps = cfg.lrDecaySteps || 1000;
+  const lrDecayRate = cfg.lrDecayRate != null ? cfg.lrDecayRate : 0.5;
+  // Gradient accumulation (Tahap 3): N batch per satu update Adam.
+  const gaSteps = Math.max(1, cfg.gradientAccumulationSteps || 1);
+  // LR efektif untuk optimizer step ke-n (optStep = model.t).
+  const effectiveLr = (optStep) => {
+    let base = lr;
+    const ts = Math.max(0, optStep - warmupSteps);
+    if (lrScheduler === 'cosine') {
+      // Horizon dalam SATUAN UPDATE (bukan batch): saat gradient accumulation
+      // aktif, jumlah update = total batch / gaSteps.
+      const horizon = Math.max(1, Math.ceil(totalStepsExpected / gaSteps) - warmupSteps);
+      const progress = Math.min(1, ts / horizon);
+      base = lr * 0.5 * (1 + Math.cos(Math.PI * progress));
+    } else if (lrScheduler === 'step') {
+      base = lr * Math.pow(lrDecayRate, Math.floor(ts / lrDecaySteps));
+    }
+    if (warmupSteps > 0 && optStep < warmupSteps) {
+      base = lr * (optStep + 1) / warmupSteps;
+    }
+    return base;
+  };
+
   log(t('log_train_start', { mode: label }));
   log(t('log_architecture', {
     arch: model.architectureType,
-    vocab: model.V || data.V,
+    vocab: model.V || tokenizer.vocabSize,
     cw,
     d: model.D,
     layers: model.nLayers,
@@ -312,6 +418,8 @@ function train(mode, configPath, options = {}) {
   }));
   log(t('log_params', { params: formatNumber(info.params), mem: info.estimate.toFixed(1) }));
   log(t('log_scale', { epochs, stepsPerEpoch: formatNumber(stepsPerEpoch), totalSteps: formatNumber(totalStepsExpected) }));
+  if (gaSteps > 1) log(t('log_grad_accum', { steps: gaSteps, eff: gaSteps * batchSize }));
+  if (lrScheduler !== 'constant' || warmupSteps > 0) log(t('log_lr_scheduler', { scheduler: lrScheduler, lr, warmup: warmupSteps }));
 
   let step = 0;
   let lossEma = null;
@@ -319,6 +427,7 @@ function train(mode, configPath, options = {}) {
   let totalCount = 0;
   let startTime = Date.now();
   let stopped = false;
+  let gaCounter = 0; // penghitung batch dalam grup gradient accumulation
 
   const saveCheckpoint = (tag) => {
     const pkg = {
@@ -326,7 +435,7 @@ function train(mode, configPath, options = {}) {
       architecture: model.architectureType,
       config: {
         architectureType: model.architectureType,
-        vocabSize: model.V || data.V,
+        vocabSize: model.V || tokenizer.vocabSize,
         contextWindow: cw,
         dModel: model.D,
         feedForward: model.H,
@@ -359,7 +468,7 @@ function train(mode, configPath, options = {}) {
         if (stopped) break;
         // Cek batas maksimal step SEBELUM memproses batch — mencegah overshoot
         if (maxSteps > 0 && step >= maxSteps) { stopped = true; break; }
-        model.zeroGrads();
+        if (gaCounter === 0) model.zeroGrads(); // nol-kan gradient hanya di awal grup akumulasi
         let lossSum = 0;
         let used = 0;
         for (let b = 0; b < batch.count; b++) {
@@ -383,18 +492,30 @@ function train(mode, configPath, options = {}) {
           // Lakukan backward tanpa gradient (opsional), atau hanya lewati update.
           // Kita tetap lanjutkan ke progress bar, tapi loss akan 0.
         }
-        model.t++;
-        model.adam(lr, model.t, freeze);
-        const loss = used > 0 ? lossSum / used : 0;
-        lossEma = lossEma === null ? loss : lossEma * 0.95 + loss * 0.05;
-        totalLoss += loss;
-        totalCount++;
+        gaCounter++;
+        if (gaCounter >= gaSteps) {
+          // Akhir grup akumulasi: satu kali update Adam dengan LR efektif dari scheduler.
+          gaCounter = 0;
+          model.t++;
+          model.adam(effectiveLr(model.t), model.t, freeze);
+        }
+        // Metrik loss hanya dari batch yang punya target loss — batch tanpa
+        // loss (mis. seluruh segmen user) tidak boleh menurunkan EMA/perp
+        // secara artifisial.
+        if (used > 0) {
+          const loss = lossSum / used;
+          lossEma = lossEma === null ? loss : lossEma * 0.95 + loss * 0.05;
+          totalLoss += loss;
+          totalCount++;
+          epochLoss += loss;
+          epochCount++;
+        }
+        const lossForLog = used > 0 ? lossSum / used : 0;
         step++;
-        epochLoss += loss;
-        epochCount++;
 
         if (!quiet && step % logEvery === 0) {
-          const perp = Math.exp(Math.min(loss, 50));
+          const emaNow = lossEma === null ? 0 : lossEma;
+          const perp = Math.exp(Math.min(lossForLog, 50));
           const elapsed = (Date.now() - startTime) / 1000;
           const perStep = elapsed / Math.max(1, step);
           const remaining = maxSteps > 0 ? (maxSteps - step) * perStep : (totalStepsExpected - step) * perStep;
@@ -405,8 +526,8 @@ function train(mode, configPath, options = {}) {
             step: formatNumber(step),
             epochStep: formatNumber(epochStep),
             stepsPerEpoch: formatNumber(stepsPerEpoch),
-            loss: loss.toFixed(4),
-            ema: lossEma.toFixed(4),
+            loss: lossForLog.toFixed(4),
+            ema: emaNow.toFixed(4),
             perp: perp.toFixed(2),
             persec: perStep.toFixed(3),
           }) + ' | ETA ' + eta(remaining) + ' ' + progressBar(step, totalStepsExpected));
@@ -415,6 +536,13 @@ function train(mode, configPath, options = {}) {
         if (checkpointEvery > 0 && step % checkpointEvery === 0) {
           saveCheckpoint(`step-${step}`);
         }
+      }
+      if (!stopped && gaCounter > 0) {
+        // Flush grup parsial di akhir epoch (hanya jika tidak berhenti oleh
+        // batas step) agar gradient tidak terbawa ke epoch berikutnya.
+        gaCounter = 0;
+        model.t++;
+        model.adam(effectiveLr(model.t), model.t, freeze);
       }
       if (!quiet) process.stderr.write('\n');
       log(t('log_epoch', { epoch, epochs, avgLoss: (epochCount > 0 ? (epochLoss / epochCount).toFixed(4) : 'N/A') }));
@@ -434,7 +562,7 @@ function train(mode, configPath, options = {}) {
     architecture: model.architectureType,
     config: {
       architectureType: model.architectureType,
-      vocabSize: model.V || data.V,
+      vocabSize: model.V || tokenizer.vocabSize,
       contextWindow: cw,
       dModel: model.D,
       feedForward: model.H,
