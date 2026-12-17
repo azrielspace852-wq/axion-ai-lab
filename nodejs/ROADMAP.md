@@ -86,8 +86,14 @@ ai-lab config fine-tune --for-model models/test-tiny.bin --out config/fine-tune.
    - Berguna untuk deployment ke edge devices.
 
 8. **Multi-GPU / Distribusi**
-   - Training terdistribusi across multiple GPU.
-   - Library: Node.js Worker threads atau external framework.
+    - Training terdistribusi across multiple GPU.
+    - Library: Node.js Worker threads atau external framework.
+
+9. **GPU Training Support**
+    - Flag `--gpu` untuk memilih device GPU yang aktif.
+    - Di desain untuk konsumen/GPU umum, maupun kelas atas, tidak terpusat pada 1 tipe GPU.
+    - Dukungan CUDA, ROCm, Metal Performance Shaders (MPS) dijadwalkan.
+    - Auto-detect GPU tersedia, fallback ke CPU bila tidak ada.
 
 ---
 
