@@ -36,6 +36,10 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ### Diperbaiki
 
+- **Freeze menghancurkan bobot (audit #20, kritis)**: `freeze.embedding`/`freeze.lmHead` menerapkan update Adam lalu mengalikan bobot dengan 0 — seluruh embedding/lmHead menjadi nol dan model rusak total. Kini parameter yang di-freeze tidak diupdate sama sekali (berlaku untuk ContextMLP dan Transformer).
+- **Bobot ContextMLP tidak direstore saat load (audit #21, kritis)**: `setTensor()` tidak menangani tensor `W1`/`b1`/`W2` top-level — model yang dimuat dari paket memakai bobot acak untuk hidden layer, sehingga prediksi sampah tanpa error. Kini semua tensor direstore; prediksi dari paket identik dengan model in-memory.
+- **Load model Transformer selalu crash (audit #22, kritis)**: `setTensor()` mengambil indeks layer dari bagian nama yang salah (`L0.Wq` → `Number('q')` = NaN → `model.layers[NaN]` undefined → TypeError). Kini indeks diambil dari prefix `L<n>` dan load transformer berjalan normal.
+- **Ukuran tensor tidak divalidasi saat load (audit #23)**: tensor dengan ukuran berbeda dari alokasi model (config diubah manual) menimpa buffer diam-diam → korupsi. Kini `deserializeWeights` melempar error jelas berisi nama tensor, ukuran model vs file.
 - **Dataset folder crash di vocab pass (audit #7)**: `prepareTokenizer()` memakai `readFileSync` pada path dataset — folder (`EISDIR`) crash saat pre-train, padahal `parseDataset` sudah mendukung folder. Kini vocab pass menelusuri folder via `listFiles` (resp. `recursive`, `extensions`).
 - **specialTokens diabaikan di fine-tune (audit #8)**: `cfg.specialTokens` tidak pernah diteruskan ke tokenizer paket model. Kini token yang sudah ada di vocab base didaftarkan ulang; token baru diberi peringatan (embedding matriks base model tidak diperbesar); flag `lossOnSpecialTokens`/`treatNewlineAsToken` diterapkan.
 - **Horizon cosine salah unit saat gradient accumulation (audit #9)**: decay cosine dihitung dari jumlah batch, bukan jumlah update. Kini horizon = `ceil(totalSteps / gaSteps) - warmupSteps`.
@@ -44,8 +48,6 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 - **vocabCap terlalu kecil → special token kustom diam-diam UNK (audit #13)**: `validateConfig` kini menolak bila `vocabCap < 14 + jumlah specialTokens`.
 - **Fallback `model.V || data.V` (audit #15)**: `data.V` tidak pernah ada; kini fallback `tokenizer.vocabSize` agar `config.vocabSize` di paket model selalu terisi.
 - **Konsisten komentar `lrScheduler` (audit #14)**: template & `--options` kini seragam `constant | cosine | step` (bukan `linear`).
-
-**Dokumentasi audit lengkap**: lihat `AUDIT.md` — seksi *Audit v1.0.0-alpha* (entri #7–#19), termasuk 2 catatan batas desain yang sengaja tidak diubah (#17 satuan `warmupSteps` vs GA, #18 semantik `lossOnSpecialTokens` di dataset teks bebas).
 - **Loss NaN (pembagian nol)**: `lossSum / used` menghasilkan NaN saat seluruh token dalam batch memiliki lossWeight 0 (mis. dataset role-aware tanpa konten assistant dengan `lossOn: "assistant"`). NaN meracuni lossEma dan metadata loss yang tersimpan. Kini loss = 0 saat tidak ada token yang dievaluasi.
 - **Reinit bobot fine-tune tidak lengkap**: Perubahan `dModel`/`feedForward` (context-mlp) atau perubahan dimensi apa pun (transformer) membuat bobot & state Adam tidak cocok dengan dimensi baru → forward pass menghasilkan sampah/crash. Kini model dibangun ulang utuh via `createModel()` saat dimensi apa pun berubah (contextWindow, dModel, feedForward, nLayers, nHeads).
 - **Config tersimpan `undefined`**: Checkpoint dan paket final menyimpan `cfg.dModel`/`cfg.feedForward` mentah (bisa `undefined` saat fine-tune tanpa field tersebut). Kini menyimpan dimensi aktual model (`model.D`, `model.H`, `model.V`).
@@ -56,6 +58,8 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 - **Tokenizer export**: `tokenizer.json` sekarang berisi `toJSON()` lengkap (id_to_token, token_to_id, nextId, frozen, vocabCap) saat model diexport.
 - **Warna CLI**: Ditambahkan warna `gray` di `utils.js`.
 - **CLI async**: `cli.js` sekarang mendukung perintah async (`train` dengan konfirmasi interaktif).
+
+**Dokumentasi audit lengkap**: lihat `AUDIT.md` — seksi *Audit v1.0.0-alpha* (entri #7–#23), termasuk catatan batas desain yang sengaja tidak diubah (#17 satuan `warmupSteps` vs GA, #18 semantik `lossOnSpecialTokens` di dataset teks bebas, #24 backprop Transformer yang disederhanakan).
 
 ### Diubah
 

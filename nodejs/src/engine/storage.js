@@ -223,29 +223,44 @@ function deserializeWeights(model, buf) {
 function setTensor(model, name, arr) {
   const parts = name.split('.');
   const base = parts[0];
-  const idx = parts[1] != null ? Number(parts[1].slice(1)) : null;
-  const field = parts[2] || parts[1];
-  if (base === 'E') model.E = arr;
-  else if (base === 'posEmbed') model.posEmbed = arr;
-  else if (base === 'b2') model.b2 = arr;
-  else if (base.startsWith('L')) {
-    const L = model.layers[idx];
-    if (field === 'Wq') L.Wq = arr;
-    else if (field === 'Wk') L.Wk = arr;
-    else if (field === 'Wv') L.Wv = arr;
-    else if (field === 'Wo') L.Wo = arr;
-    else if (field === 'bq') L.bq = arr;
-    else if (field === 'bk') L.bk = arr;
-    else if (field === 'bv') L.bv = arr;
-    else if (field === 'bo') L.bo = arr;
-    else if (field === 'W1') L.W1 = arr;
-    else if (field === 'b1') L.b1 = arr;
-    else if (field === 'W2') L.W2 = arr;
-    else if (field === 'b2') L.b2 = arr;
-    else if (field === 'gamma1') L.gamma1 = arr;
-    else if (field === 'beta1') L.beta1 = arr;
-    else if (field === 'gamma2') L.gamma2 = arr;
-    else if (field === 'beta2') L.beta2 = arr;
+  // Validasi ukuran: tensor file harus cocok dengan alokasi model, jika tidak
+  // model akan korup diam-diam (config berbeda dari saat dilatih).
+  const assign = (target, key) => {
+    const cur = target[key];
+    if (cur instanceof Float32Array && cur.length !== arr.length) {
+      throw new Error('Ukuran tensor "' + name + '" tidak cocok: model ' + cur.length + ' vs file ' + arr.length + '. Config model mungkin berbeda dari saat dilatih.');
+    }
+    target[key] = arr;
+  };
+  if (base === 'E') { assign(model, 'E'); return; }
+  if (base === 'posEmbed') { assign(model, 'posEmbed'); return; }
+  // Tensor top-level ContextMLP (dulu W1/b1/W2 dibuang diam-diam saat load).
+  if (base === 'W1') { assign(model, 'W1'); return; }
+  if (base === 'b1') { assign(model, 'b1'); return; }
+  if (base === 'W2') { assign(model, 'W2'); return; }
+  if (base === 'b2') { assign(model, 'b2'); return; }
+  if (base.startsWith('L')) {
+    // Nama layer "L0.Wq": indeks di base, field di parts[1].
+    const idx = Number(base.slice(1));
+    const L = model.layers && model.layers[idx];
+    if (!L) return;
+    const field = parts[1];
+    if (field === 'Wq') assign(L, 'Wq');
+    else if (field === 'Wk') assign(L, 'Wk');
+    else if (field === 'Wv') assign(L, 'Wv');
+    else if (field === 'Wo') assign(L, 'Wo');
+    else if (field === 'bq') assign(L, 'bq');
+    else if (field === 'bk') assign(L, 'bk');
+    else if (field === 'bv') assign(L, 'bv');
+    else if (field === 'bo') assign(L, 'bo');
+    else if (field === 'W1') assign(L, 'W1');
+    else if (field === 'b1') assign(L, 'b1');
+    else if (field === 'W2') assign(L, 'W2');
+    else if (field === 'b2') assign(L, 'b2');
+    else if (field === 'gamma1') assign(L, 'gamma1');
+    else if (field === 'beta1') assign(L, 'beta1');
+    else if (field === 'gamma2') assign(L, 'gamma2');
+    else if (field === 'beta2') assign(L, 'beta2');
   }
 }
 

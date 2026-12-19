@@ -75,6 +75,11 @@ Fitur yang dijadwalkan untuk rilis mendatang. Item yang sudah selesai dipindahka
    - Training terdistribusi across multiple GPU.
    - Library: Node.js Worker threads atau external framework.
 
+6. **Backprop Transformer Penuh**
+   - Saat ini backprop Transformer disederhanakan: hanya embedding (E), positional embedding, dan bias output (b2) yang dilatih; bobot attention (Wq/Wk/Wv/Wo) dan FFN per layer belum pernah diupdate (lihat AUDIT.md entri #24).
+   - Implementasi gradient lengkap: multi-head attention, layer normalization, residual, dan FFN per layer.
+   - Prioritas tinggi — tanpa ini, arsitektur `transformer` tidak mendapat manfaat penuh dari training.
+
 ---
 
 ## Catatan Penting

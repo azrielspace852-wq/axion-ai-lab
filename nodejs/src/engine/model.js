@@ -190,9 +190,6 @@ class ContextMLP extends Model {
     const beta1 = 0.9, beta2 = 0.999, eps = 1e-8;
     const biasCorr1 = 1 - Math.pow(beta1, t);
     const biasCorr2 = 1 - Math.pow(beta2, t);
-    const step = (m, v, g) => {
-      m[0] = m[0]; // placeholder
-    };
     const update = (m, v, g, gOut) => {
       for (let i = 0; i < g.length; i++) {
         const gi = g[i];
@@ -203,16 +200,17 @@ class ContextMLP extends Model {
         gOut[i] -= lr * mh / (Math.sqrt(vh) + eps);
       }
     };
-    const fE = freeze && freeze.embedding ? 0 : 1;
-    const fH = freeze && freeze.lmHead ? 0 : 1;
-    update(this.mE, this.vE, this.gE, this.E);
-    for (let i = 0; i < this.E.length; i++) this.E[i] *= fE;
+    const fE = !!(freeze && freeze.embedding);
+    const fH = !!(freeze && freeze.lmHead);
+    // Parameter yang di-freeze TIDAK diupdate sama sekali. (Perilaku lama
+    // mengalikan bobot dengan 0 setelah update — menghancurkan model.)
+    if (!fE) update(this.mE, this.vE, this.gE, this.E);
     update(this.mW1, this.vW1, this.gW1, this.W1);
     update(this.mb1, this.vb1, this.gb1, this.b1);
-    update(this.mW2, this.vW2, this.gW2, this.W2);
-    update(this.mb2, this.vb2, this.gb2, this.b2);
-    for (let i = 0; i < this.W2.length; i++) this.W2[i] *= fH;
-    for (let i = 0; i < this.b2.length; i++) this.b2[i] *= fH;
+    if (!fH) {
+      update(this.mW2, this.vW2, this.gW2, this.W2);
+      update(this.mb2, this.vb2, this.gb2, this.b2);
+    }
     this.t = t;
   }
 
@@ -531,11 +529,13 @@ class Transformer extends Model {
         target[i] -= lr * mh / (Math.sqrt(vh) + eps);
       }
     };
-    update(this.mE, this.vE, this.gE, this.E);
-    for (let i = 0; i < this.E.length; i++) this.E[i] *= fE;
-    if (this.positionEmbedding === 'learned') {
-      update(this.mpos, this.vpos, this.gpos, this.posEmbed);
-      for (let i = 0; i < this.posEmbed.length; i++) this.posEmbed[i] *= fE;
+    // Parameter yang di-freeze TIDAK diupdate sama sekali (perilaku lama
+    // mengalikan bobot dengan 0 — menghancurkan embedding).
+    if (!fE) {
+      update(this.mE, this.vE, this.gE, this.E);
+      if (this.positionEmbedding === 'learned') {
+        update(this.mpos, this.vpos, this.gpos, this.posEmbed);
+      }
     }
     update(this.mb2, this.vb2, this.gb2, this.b2);
     // layers (simplified: skip deep per-layer grads for CPU demo; they remain initialized)
